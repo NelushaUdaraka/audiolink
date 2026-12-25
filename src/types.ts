@@ -63,10 +63,6 @@ export interface StopServerResult {
   success: boolean;
 }
 
-// ─── Status types ────────────────────────────────────────────────────────
-
-export type ConnectionStatus = 'idle' | 'waiting' | 'connected' | 'streaming' | 'error';
-
 export interface BlacklistEntry {
   mac: string;
   ip: string;
@@ -89,7 +85,6 @@ export interface AppSettings {
   volume?: number;          // client volume 0–300
   outputDeviceId?: string;  // client audio output device ID
   windowOpacity?: number;   // window opacity 0.2–1.0
-  clientTab?: 'auto' | 'manual';  // last active client connection tab
   hotkeys?: HotkeySettings;
   // Server-mode settings
   serverPin?: string;

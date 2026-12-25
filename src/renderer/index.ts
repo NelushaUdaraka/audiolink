@@ -2,11 +2,11 @@ import './styles/base.css';
 import './styles/components.css';
 import './styles/views.css';
 import iconUrl from '../../build/icon.png';
-import { api, $, showView, showToast, syncSliderFill } from './utils';
-import type { BlacklistEntry } from '../types';
-import { initServer, getIsServerRunning, setServerStateCallback, setBlacklistChangedCallback } from './server';
-import { initBroadcast, getIsBroadcastRunning, setBroadcastStateCallback, setBcBlacklistChangedCallback } from './broadcast';
-import { getIsClientConnected, setClientStateCallback, startDiscoverySession, applyClientTab, toggleMute, adjustVolume, disconnectClient } from './client';
+import { api, $, showView, showToast, syncSliderFill, createDeviceRow } from './utils';
+import type { BlacklistEntry, HotkeySettings } from '../types';
+import { initServer, getIsServerRunning, getServerListenerCount, setServerStateCallback, setBlacklistChangedCallback } from './server';
+import { initBroadcast, getIsBroadcastRunning, getBroadcastListenerCount, setBroadcastStateCallback, setBcBlacklistChangedCallback } from './broadcast';
+import { getIsClientConnected, getIsClientBusy, getIsClientMuted, setClientStateCallback, startDiscoverySession, stopDiscoverySession, toggleMute, adjustVolume, disconnectClient } from './client';
 
 // ─── Titlebar icon ────────────────────────────────────────────────────────────
 ($('titlebar-icon') as HTMLImageElement).src = iconUrl;
@@ -21,8 +21,6 @@ type Theme = 'dark' | 'light';
 
 function applyTheme(theme: Theme): void {
   document.body.classList.toggle('theme-light', theme === 'light');
-  $('theme-dark-btn').classList.toggle('theme-seg-btn--active', theme === 'dark');
-  $('theme-light-btn').classList.toggle('theme-seg-btn--active', theme === 'light');
   $('theme-dark-btn').setAttribute('aria-pressed', String(theme === 'dark'));
   $('theme-light-btn').setAttribute('aria-pressed', String(theme === 'light'));
   localStorage.setItem('theme', theme);
@@ -52,10 +50,7 @@ api.getSettings().then(async (settings) => {
 
   if (settings.hotkeys) {
     const hk = settings.hotkeys;
-    if (hk.mute)       $<HTMLInputElement>('hk-mute').value        = hk.mute;
-    if (hk.volumeUp)   $<HTMLInputElement>('hk-volume-up').value   = hk.volumeUp;
-    if (hk.volumeDown) $<HTMLInputElement>('hk-volume-down').value = hk.volumeDown;
-    if (hk.disconnect) $<HTMLInputElement>('hk-disconnect').value  = hk.disconnect;
+    showHotkeys(hk);
     await api.registerHotkeys(hk);
   }
 });
@@ -121,14 +116,16 @@ $<HTMLInputElement>('auto-update-toggle').addEventListener('change', async (e) =
 let isPcLinkConnected = false;
 
 function updateHomeIndicators(): void {
-  const show = (id: string, visible: boolean) => {
-    const el = document.getElementById(id);
-    if (el) el.style.display = visible ? 'flex' : 'none';
+  const show = (mode: string, text: string | null) => {
+    const el = $(`${mode}-mode-live`);
+    el.hidden = text === null;
+    el.textContent = text;
   };
-  show('server-mode-badge', getIsServerRunning());
-  show('broadcast-mode-badge', getIsBroadcastRunning());
-  show('client-mode-badge', getIsClientConnected());
-  show('pclink-mode-badge', isPcLinkConnected);
+  const live = (count: number) => (count === 0 ? 'Waiting for listeners' : `Live, ${count} listener${count === 1 ? '' : 's'}`);
+  show('server', getIsServerRunning() ? live(getServerListenerCount()) : null);
+  show('broadcast', getIsBroadcastRunning() ? live(getBroadcastListenerCount()) : null);
+  show('client', getIsClientConnected() ? (getIsClientMuted() ? 'Muted' : 'Receiving audio') : null);
+  show('pclink', isPcLinkConnected ? 'Connected' : null);
   // Drives the home logo animation: it only moves while audio is live
   document.body.classList.toggle(
     'is-live',
@@ -146,34 +143,14 @@ api.onPcLinkConnected((connected) => {
 
 // ─── Blacklist management ─────────────────────────────────────────────────────
 function renderBlacklist(entries: BlacklistEntry[]): void {
-  const list = document.getElementById('settings-blacklist-list');
-  if (!list) return;
-  list.innerHTML = '';
-  if (entries.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'clients-empty';
-    empty.textContent = 'No blacklisted clients';
-    list.appendChild(empty);
-    return;
-  }
-  entries.forEach((entry) => {
-    const card = document.createElement('div');
-    card.className = 'blacklist-card';
-    const displayName = entry.deviceName ?? entry.mac;
-    card.innerHTML = `
-      <div class="blacklist-card-header">
-        <span class="blacklist-card-name">${displayName}</span>
-        <button class="blacklist-card-unban">Unban</button>
-      </div>
-      <div class="blacklist-card-meta">${entry.mac} · ${entry.ip}</div>
-    `;
-    card.querySelector<HTMLButtonElement>('.blacklist-card-unban')!
-      .addEventListener('click', async () => {
-        const updated = await api.removeFromBlacklist(entry.mac);
-        renderBlacklist(updated);
-      });
-    list.appendChild(card);
-  });
+  $('blacklist-empty').hidden = entries.length > 0;
+  $('settings-blacklist-list').replaceChildren(...entries.map((entry) =>
+    createDeviceRow('banned', entry.deviceName ?? entry.mac, `${entry.mac} · ${entry.ip}`, [{
+      label: 'Unban',
+      style: 'btn--xs btn--accent',
+      run: async () => renderBlacklist(await api.removeFromBlacklist(entry.mac)),
+    }])
+  ));
 }
 
 async function refreshBlacklist(): Promise<void> {
@@ -186,6 +163,7 @@ setBcBlacklistChangedCallback(refreshBlacklist);
 
 // ─── Home navigation ──────────────────────────────────────────────────────────
 function goHome(): void {
+  stopDiscoverySession();
   updateHomeIndicators();
   showView('view-mode-select');
 }
@@ -216,15 +194,13 @@ placePcLink();
 
 $('btn-client-mode').addEventListener('click', async () => {
   showView('view-client');
-  if (!getIsClientConnected()) {
+  if (!getIsClientBusy()) {
     const settings = await api.getSettings();
     if (settings.lastIp) {
       $<HTMLInputElement>('server-ip-input').value = settings.lastIp;
       $<HTMLInputElement>('server-port-input').value = String(settings.lastPort || 8765);
     }
-    const tab = settings.clientTab ?? 'auto';
-    applyClientTab(tab);
-    if (tab === 'auto') startDiscoverySession();
+    startDiscoverySession();
   }
 });
 
@@ -233,10 +209,7 @@ $('btn-back-server').addEventListener('click', goHome);
 $('btn-back-broadcast').addEventListener('click', goHome);
 api.onPcLinkBack(goHome);
 
-$('btn-back-client').addEventListener('click', () => {
-  api.stopDiscovery(); // stop UDP scan only; WebRTC connection stays alive
-  goHome();
-});
+$('btn-back-client').addEventListener('click', goHome);
 
 // ─── Update bar ───────────────────────────────────────────────────────────────
 function showUpdateBar(text: string, showInstallBtn = false): void {
@@ -280,10 +253,7 @@ $('btn-import-settings').addEventListener('click', async () => {
     api.setWindowOpacity(s.windowOpacity);
   }
   if (s.hotkeys) {
-    $<HTMLInputElement>('hk-mute').value        = s.hotkeys.mute       ?? '';
-    $<HTMLInputElement>('hk-volume-up').value   = s.hotkeys.volumeUp   ?? '';
-    $<HTMLInputElement>('hk-volume-down').value = s.hotkeys.volumeDown ?? '';
-    $<HTMLInputElement>('hk-disconnect').value  = s.hotkeys.disconnect ?? '';
+    showHotkeys(s.hotkeys);
     api.registerHotkeys(s.hotkeys);
   }
   if (s.autoUpdate !== undefined) {
@@ -294,6 +264,20 @@ $('btn-import-settings').addEventListener('click', async () => {
 });
 
 // ─── Global Hotkeys ───────────────────────────────────────────────────────────
+// The field shows a readable text. The accelerator that Electron needs is in data-accelerator.
+function showHotkey(id: string, accelerator = ''): void {
+  const input = $<HTMLInputElement>(id);
+  input.dataset.accelerator = accelerator;
+  input.value = accelerator.replace('Control', 'Ctrl').split('+').join(' + ');
+}
+
+function showHotkeys(hotkeys: HotkeySettings): void {
+  showHotkey('hk-mute', hotkeys.mute);
+  showHotkey('hk-volume-up', hotkeys.volumeUp);
+  showHotkey('hk-volume-down', hotkeys.volumeDown);
+  showHotkey('hk-disconnect', hotkeys.disconnect);
+}
+
 function keyEventToAccelerator(e: KeyboardEvent): string | null {
   const mods: string[] = [];
   if (e.ctrlKey)  mods.push('Control');
@@ -323,32 +307,27 @@ function keyEventToAccelerator(e: KeyboardEvent): string | null {
 
 async function saveAndRegisterHotkeys(): Promise<void> {
   const hotkeys = {
-    mute:       $<HTMLInputElement>('hk-mute').value        || undefined,
-    volumeUp:   $<HTMLInputElement>('hk-volume-up').value   || undefined,
-    volumeDown: $<HTMLInputElement>('hk-volume-down').value || undefined,
-    disconnect: $<HTMLInputElement>('hk-disconnect').value  || undefined,
+    mute:       $('hk-mute').dataset.accelerator        || undefined,
+    volumeUp:   $('hk-volume-up').dataset.accelerator   || undefined,
+    volumeDown: $('hk-volume-down').dataset.accelerator || undefined,
+    disconnect: $('hk-disconnect').dataset.accelerator  || undefined,
   };
   await api.saveSettings({ hotkeys });
   await api.registerHotkeys(hotkeys);
 }
 
 function wireHotkeyInput(input: HTMLInputElement): void {
-  let previous = input.value;
-  input.addEventListener('focus', () => {
-    previous = input.value;
-    input.value = 'Press keys…';
-  });
+  input.addEventListener('focus', () => { input.value = 'Press keys…'; });
   input.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) return;
     e.preventDefault();
     const acc = keyEventToAccelerator(e);
     if (!acc) return;
-    input.value = acc;
+    input.dataset.accelerator = acc;
     input.blur();
     saveAndRegisterHotkeys();
   });
-  input.addEventListener('blur', () => {
-    if (input.value === 'Press keys…') input.value = previous;
-  });
+  input.addEventListener('blur', () => showHotkey(input.id, input.dataset.accelerator));
 }
 
 (['hk-mute', 'hk-volume-up', 'hk-volume-down', 'hk-disconnect'] as const).forEach((id) => {
@@ -357,8 +336,7 @@ function wireHotkeyInput(input: HTMLInputElement): void {
 
 document.querySelectorAll<HTMLButtonElement>('.hk-clear').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const target = document.getElementById(btn.dataset.target!);
-    if (target) (target as HTMLInputElement).value = '';
+    showHotkey(btn.dataset.target!);
     saveAndRegisterHotkeys();
   });
 });

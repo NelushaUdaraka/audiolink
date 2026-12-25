@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-25
+
+### Added
+- Button to copy the address of this PC in Server and Broadcast
+- Try again button when a connection fails, with the reason: no answer, incorrect PIN, banned or no free places
+
+### Changed
+- Home, Server, Broadcast, Client and Settings are redesigned for the 560 x 700 window and follow the layout of PC Link
+- Home shows which way the audio goes in each mode, and what is running
+- Client shows the servers on the network and the manual address on one screen
+- The latency chart is always visible while audio is received
+- Settings fits the default window without scrolling
+
+### Fixed
+- Device names of listeners and banned devices are always shown as plain text
+- Cancelling a connection no longer shows a disconnected message
+
 ## [0.14.2] - 2026-12-25
 
 ### Changed
@@ -80,7 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - NSIS-based Windows installer with per-user install support
 - Compact translucent UI with Server, Client, and Broadcast modes
 
-[Unreleased]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.2...HEAD
+[Unreleased]: https://github.com/NelushaUdaraka/audiolink/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.2...v0.15.0
 [0.14.2]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/NelushaUdaraka/audiolink/compare/v0.13.0...v0.14.0

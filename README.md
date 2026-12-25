@@ -47,8 +47,8 @@ Grab the latest Windows installer from the [Releases](https://github.com/Nelusha
 ### Client Mode
 1. Click **Client** on the main menu.
 2. The app automatically scans for active servers via UDP discovery.
-3. Click a **Discovered Server** to connect instantly.
-4. If discovery is blocked by a firewall, switch to the **Manual IP** tab and enter the server's IP and port.
+3. Click **Connect** next to a server.
+4. If discovery is blocked by a firewall, enter the server's address under **Enter address manually** and click **Connect**.
 5. Adjust the **Volume** slider as needed (supports up to 300% boost).
 
 ### PC Link (gaming PC + streaming PC)

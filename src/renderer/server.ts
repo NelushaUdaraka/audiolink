@@ -1,4 +1,5 @@
-import { api, $, showToast, setStatus } from './utils';
+import { api, $, showToast, setHero, createListenerRow, lockPin, copyAddress } from './utils';
+import type { Listener } from './utils';
 import type { SignalingMessage } from '../types';
 
 let serverStream: MediaStream | null = null;
@@ -8,10 +9,8 @@ let serverAnalyser: AnalyserNode | null = null;
 let serverAnimFrame: number | null = null;
 let isServerRunning = false;
 let serverStateCallback: (() => void) | null = null;
-let serverClientIp: string | null = null;
-let serverClientMac: string | null = null;
-let serverClientDeviceName: string | null = null;
 let serverClientId: string | null = null;
+let serverClient: Listener | null = null;
 let blacklistChangedCallback: (() => void) | null = null;
 
 export function setBlacklistChangedCallback(cb: () => void): void { blacklistChangedCallback = cb; }
@@ -118,7 +117,7 @@ async function setupPeerConnection(clientId: string): Promise<void> {
   serverPeerConnection.onconnectionstatechange = () => {
     const state = serverPeerConnection?.connectionState;
     if (state === 'connected') {
-      setStatus('server-status-badge', 'streaming', 'Streaming');
+      showServerState(true);
       const bitrate = parseInt($<HTMLSelectElement>('audio-bitrate-select').value, 10);
       const sender = serverPeerConnection?.getSenders().find((s) => s.track?.kind === 'audio');
       if (sender) {
@@ -128,7 +127,7 @@ async function setupPeerConnection(clientId: string): Promise<void> {
         sender.setParameters(params).catch(() => {});
       }
     } else if (state === 'disconnected' || state === 'failed') {
-      setStatus('server-status-badge', 'waiting', 'Waiting for client...');
+      showServerState();
     }
   };
 
@@ -181,63 +180,42 @@ async function handleSignalingMessage(message: SignalingMessage): Promise<void> 
   }
 }
 
-// ─── Client list ──────────────────────────────────────────────────────────────
-function renderServerClients(): void {
-  const list = document.getElementById('server-clients-list');
-  if (!list) return;
-  list.innerHTML = '';
-  if (!serverClientIp || !serverClientId) {
-    const empty = document.createElement('div');
-    empty.className = 'clients-empty';
-    empty.textContent = 'No client connected';
-    list.appendChild(empty);
-    return;
-  }
-  const card = document.createElement('div');
-  card.className = 'client-card';
-  const displayName = serverClientDeviceName ?? serverClientIp;
-  const metaText = serverClientMac
-    ? `${serverClientIp} · ${serverClientMac}`
-    : serverClientIp;
-  card.innerHTML = `
-    <div class="client-card-header">
-      <span class="client-card-name">${displayName}</span>
-    </div>
-    <div class="client-card-meta">${metaText}</div>
-    <div class="client-card-actions">
-      <button class="client-card-btn client-card-btn--ban">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
-          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
-          <path d="M4.93 4.93l14.14 14.14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-        </svg>
-        Ban
-      </button>
-      <button class="client-card-btn client-card-btn--kick">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
-          <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-        </svg>
-        Kick
-      </button>
-    </div>
-  `;
-  const capturedId = serverClientId;
-  card.querySelector<HTMLButtonElement>('.client-card-btn--ban')!
-    .addEventListener('click', async () => {
-      if (capturedId) {
-        await api.blacklistClient(capturedId);
-        blacklistChangedCallback?.();
-      }
-    });
-  card.querySelector<HTMLButtonElement>('.client-card-btn--kick')!
-    .addEventListener('click', () => {
-      if (serverClientId) api.disconnectClient(serverClientId);
-    });
-  list.appendChild(card);
+// ─── State and listener ───────────────────────────────────────────────────────
+const HOW_TO_CONNECT = 'On the other device, open AudioLink, choose Client, then pick this PC.';
+
+function showServerState(streaming = false): void {
+  const name = serverClient ? serverClient.deviceName ?? serverClient.ip : '';
+  if (!isServerRunning) setHero('server', '', 'Ready to stream', 'Sends audio to one listener');
+  else if (!serverClient) setHero('server', 'wait', 'Waiting for a listener', 'Share the address below');
+  else if (streaming) setHero('server', 'live', 'Streaming', `To ${name}`);
+  else setHero('server', 'wait', 'Connecting', `To ${name}`);
+
+  $('btn-start-server').hidden = isServerRunning;
+  $('btn-stop-server').hidden = !isServerRunning;
+  lockPin('server', isServerRunning, $<HTMLInputElement>('server-pin-input').value.trim());
+  serverStateCallback?.();
 }
 
+function renderServerClient(): void {
+  const list = $('server-clients-list');
+  list.replaceChildren();
+  $('server-empty').hidden = serverClient !== null;
+  $('server-empty-text').textContent = isServerRunning ? HOW_TO_CONNECT : `Start streaming first. ${HOW_TO_CONNECT}`;
+  if (!serverClient || !serverClientId) return;
+  const clientId = serverClientId;
+  list.appendChild(createListenerRow(
+    serverClient,
+    () => api.disconnectClient(clientId),
+    async () => {
+      await api.blacklistClient(clientId);
+      blacklistChangedCallback?.();
+    }
+  ));
+}
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 export function getIsServerRunning(): boolean { return isServerRunning; }
+export function getServerListenerCount(): number { return serverClient ? 1 : 0; }
 export function setServerStateCallback(cb: () => void): void { serverStateCallback = cb; }
 
 export async function initServer(): Promise<void> {
@@ -261,12 +239,6 @@ export async function initServer(): Promise<void> {
   }
 }
 
-function setPinControlsEnabled(enabled: boolean): void {
-  $<HTMLInputElement>('server-pin-input').disabled = !enabled;
-  $<HTMLButtonElement>('btn-generate-pin').disabled = !enabled;
-  $<HTMLButtonElement>('btn-clear-pin').disabled = !enabled;
-}
-
 export async function startServer(): Promise<void> {
   const deviceId = $<HTMLSelectElement>('audio-device-select').value;
   if (!deviceId) { showToast('Select an audio source first', 'error'); return; }
@@ -280,32 +252,24 @@ export async function startServer(): Promise<void> {
     if (!result.success) throw new Error(result.error || 'Failed to start signaling server');
 
     isServerRunning = true;
-    serverStateCallback?.();
-    setPinControlsEnabled(false);
-    $<HTMLButtonElement>('btn-start-server').style.display = 'none';
-    $<HTMLButtonElement>('btn-stop-server').style.display = 'flex';
-    setStatus('server-status-badge', 'waiting', 'Waiting for client...');
-    showToast('Server ready — share your IP with the client', 'success');
+    showServerState();
+    renderServerClient();
 
     api.onClientConnected(async (clientId, clientIp, clientMac, deviceName) => {
       serverClientId = clientId;
-      serverClientIp = clientIp;
-      serverClientMac = clientMac;
-      serverClientDeviceName = deviceName;
-      setStatus('server-status-badge', 'connected', 'Client connected');
-      showToast('Client connected', 'success');
-      renderServerClients();
+      serverClient = { ip: clientIp, mac: clientMac, deviceName };
+      showServerState();
+      renderServerClient();
+      showToast('Listener connected', 'success');
       await setupPeerConnection(clientId);
     });
 
     api.onClientDisconnected((_clientId) => {
       serverClientId = null;
-      serverClientIp = null;
-      serverClientMac = null;
-      serverClientDeviceName = null;
-      renderServerClients();
-      setStatus('server-status-badge', 'waiting', 'Waiting for client...');
-      showToast('Client disconnected', 'error');
+      serverClient = null;
+      showServerState();
+      renderServerClient();
+      showToast('Listener disconnected', 'error');
       cleanupPeerConnection();
     });
 
@@ -320,14 +284,11 @@ export async function startServer(): Promise<void> {
 
 export async function stopServer(): Promise<void> {
   isServerRunning = false;
-  serverStateCallback?.();
   api.removeAllListeners('signaling-message');
   api.removeAllListeners('client-connected');
   api.removeAllListeners('client-disconnected');
   serverClientId = null;
-  serverClientIp = null;
-  serverClientMac = null;
-  serverClientDeviceName = null;
+  serverClient = null;
   cleanupPeerConnection();
 
   serverStream?.getTracks().forEach((t) => t.stop());
@@ -338,12 +299,9 @@ export async function stopServer(): Promise<void> {
 
   await api.stopSignalingServer();
 
-  setPinControlsEnabled(true);
-  $<HTMLButtonElement>('btn-start-server').style.display = 'flex';
-  $<HTMLButtonElement>('btn-stop-server').style.display = 'none';
   $<HTMLDivElement>('server-level-bar').style.width = '0%';
-  setStatus('server-status-badge', 'idle', 'Idle');
-  renderServerClients();
+  showServerState();
+  renderServerClient();
 }
 
 // ─── Event listeners ──────────────────────────────────────────────────────────
@@ -364,6 +322,7 @@ $('btn-clear-pin').addEventListener('click', async () => {
   await api.saveSettings({ serverPin: '' });
 });
 
+$('btn-copy-address').addEventListener('click', () => copyAddress($('server-ip').textContent ?? ''));
 $('btn-refresh-devices').addEventListener('click', refreshDevices);
 $('btn-start-server').addEventListener('click', startServer);
 $('btn-stop-server').addEventListener('click', stopServer);
@@ -410,3 +369,5 @@ $<HTMLSelectElement>('audio-bitrate-select').addEventListener('change', async (e
     showToast('Could not update bitrate', 'error');
   }
 });
+
+renderServerClient();

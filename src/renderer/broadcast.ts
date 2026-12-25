@@ -1,9 +1,10 @@
-import { api, $, showToast, setStatus } from './utils';
+import { api, $, showToast, setHero, createListenerRow, lockPin, copyAddress } from './utils';
+import type { Listener } from './utils';
 import type { SignalingMessage } from '../types';
 
 let bcStream: MediaStream | null = null;
 const peerConnections = new Map<string, RTCPeerConnection>();
-const clientInfoMap = new Map<string, { ip: string; mac: string | null; deviceName: string | null }>();
+const clientInfoMap = new Map<string, Listener>();
 let bcAudioContext: AudioContext | null = null;
 let bcAnalyser: AnalyserNode | null = null;
 let bcAnimFrame: number | null = null;
@@ -97,72 +98,43 @@ function setupLevelMeter(stream: MediaStream): void {
   tick();
 }
 
-// ─── Client list ──────────────────────────────────────────────────────────────
-function renderBcClients(): void {
-  const list = document.getElementById('bc-clients-list');
-  if (!list) return;
-  list.innerHTML = '';
-  if (clientInfoMap.size === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'clients-empty';
-    empty.textContent = 'No clients connected';
-    list.appendChild(empty);
-    return;
-  }
-  clientInfoMap.forEach(({ ip, mac, deviceName }, clientId) => {
-    const card = document.createElement('div');
-    card.className = 'client-card';
-    const displayName = deviceName ?? ip;
-    const metaText = mac ? `${ip} · ${mac}` : ip;
-    card.innerHTML = `
-      <div class="client-card-header">
-        <span class="client-card-name">${displayName}</span>
-      </div>
-      <div class="client-card-meta">${metaText}</div>
-      <div class="client-card-actions">
-        <button class="client-card-btn client-card-btn--ban">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
-            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
-            <path d="M4.93 4.93l14.14 14.14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-          Ban
-        </button>
-        <button class="client-card-btn client-card-btn--kick">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
-            <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
-          </svg>
-          Kick
-        </button>
-      </div>
-    `;
-    card.querySelector<HTMLButtonElement>('.client-card-btn--ban')!
-      .addEventListener('click', async () => {
-        await api.blacklistClient(clientId);
-        bcBlacklistChangedCallback?.();
-      });
-    card.querySelector<HTMLButtonElement>('.client-card-btn--kick')!
-      .addEventListener('click', () => api.disconnectClient(clientId));
-    list.appendChild(card);
-  });
+// ─── State and listeners ──────────────────────────────────────────────────────
+const HOW_TO_CONNECT = 'On each device, open AudioLink, choose Client, then pick this PC.';
+
+function showBroadcastState(): void {
+  const total = clientInfoMap.size;
+  const streaming = [...peerConnections.values()].some((pc) => pc.connectionState === 'connected');
+  const listeners = `${total} listener${total === 1 ? '' : 's'}`;
+
+  if (!isBroadcastRunning) setHero('bc', '', 'Ready to broadcast', 'Sends audio to up to 10 listeners');
+  else if (total === 0) setHero('bc', 'wait', 'Waiting for listeners', 'Share the address below');
+  else if (!streaming) setHero('bc', 'wait', 'Connecting', `To ${listeners}`);
+  else setHero('bc', 'live', 'Broadcasting', `To ${listeners}${total >= maxClientsDisplay ? ', no free places' : ''}`);
+
+  $('btn-start-broadcast').hidden = isBroadcastRunning;
+  $('btn-stop-broadcast').hidden = !isBroadcastRunning;
+  lockPin('bc', isBroadcastRunning, $<HTMLInputElement>('bc-pin-input').value.trim());
+  $('bc-max-clients').hidden = isBroadcastRunning;
+  $('bc-client-count').hidden = !isBroadcastRunning;
+  $('bc-client-count').textContent = `${total} of ${maxClientsDisplay}`;
+  broadcastStateCallback?.();
 }
 
-// ─── Status badge ─────────────────────────────────────────────────────────────
-function updateStatusBadge(): void {
-  const total = peerConnections.size;
-  const streaming = [...peerConnections.values()].filter(
-    (pc) => pc.connectionState === 'connected'
-  ).length;
-
-  const countEl = document.getElementById('bc-client-count');
-  if (countEl) countEl.textContent = `${total} / ${maxClientsDisplay}`;
-
-  if (total === 0) {
-    setStatus('bc-status-badge', 'waiting', 'Waiting for clients...');
-  } else if (streaming > 0) {
-    setStatus('bc-status-badge', 'streaming', `Streaming · ${streaming}/${total}`);
-  } else {
-    setStatus('bc-status-badge', 'connected', `${total} client${total !== 1 ? 's' : ''} connecting`);
-  }
+function renderBcClients(): void {
+  const list = $('bc-clients-list');
+  list.replaceChildren();
+  $('bc-empty').hidden = clientInfoMap.size > 0;
+  $('bc-empty-text').textContent = isBroadcastRunning ? HOW_TO_CONNECT : `Start the broadcast first. ${HOW_TO_CONNECT}`;
+  clientInfoMap.forEach((client, clientId) => {
+    list.appendChild(createListenerRow(
+      client,
+      () => api.disconnectClient(clientId),
+      async () => {
+        await api.blacklistClient(clientId);
+        bcBlacklistChangedCallback?.();
+      }
+    ));
+  });
 }
 
 // ─── Peer connections ─────────────────────────────────────────────────────────
@@ -193,7 +165,7 @@ async function setupPeerConnection(clientId: string): Promise<void> {
         sender.setParameters(params).catch(() => {});
       }
     }
-    updateStatusBadge();
+    showBroadcastState();
   };
 
   const bitrateSelect = $<HTMLSelectElement>('bc-audio-bitrate-select');
@@ -258,6 +230,7 @@ async function handleSignalingMessage(clientId: string, message: SignalingMessag
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 export function getIsBroadcastRunning(): boolean { return isBroadcastRunning; }
+export function getBroadcastListenerCount(): number { return clientInfoMap.size; }
 export function setBroadcastStateCallback(cb: () => void): void { broadcastStateCallback = cb; }
 
 export async function initBroadcast(): Promise<void> {
@@ -282,17 +255,6 @@ export async function initBroadcast(): Promise<void> {
 
   maxClientsDisplay = settings.maxClients ?? 4;
   $<HTMLInputElement>('bc-max-clients-input').value = String(maxClientsDisplay);
-  const countEl = document.getElementById('bc-client-count');
-  if (countEl) countEl.textContent = `0 / ${maxClientsDisplay}`;
-}
-
-function setPinControlsEnabled(enabled: boolean): void {
-  $<HTMLInputElement>('bc-pin-input').disabled = !enabled;
-  $<HTMLButtonElement>('bc-generate-pin').disabled = !enabled;
-  $<HTMLButtonElement>('bc-clear-pin').disabled = !enabled;
-  $<HTMLInputElement>('bc-max-clients-input').disabled = !enabled;
-  $<HTMLButtonElement>('bc-max-clients-dec').disabled = !enabled;
-  $<HTMLButtonElement>('bc-max-clients-inc').disabled = !enabled;
 }
 
 export async function startBroadcast(): Promise<void> {
@@ -308,27 +270,23 @@ export async function startBroadcast(): Promise<void> {
     if (!result.success) throw new Error(result.error || 'Failed to start broadcast server');
 
     isBroadcastRunning = true;
-    broadcastStateCallback?.();
-    setPinControlsEnabled(false);
-    $<HTMLButtonElement>('btn-start-broadcast').style.display = 'none';
-    $<HTMLButtonElement>('btn-stop-broadcast').style.display = 'flex';
-    setStatus('bc-status-badge', 'waiting', 'Waiting for clients...');
-    showToast(`Broadcast ready — up to ${maxClientsDisplay} clients`, 'success');
+    showBroadcastState();
+    renderBcClients();
 
     api.onClientConnected(async (clientId, clientIp, clientMac, deviceName) => {
       clientInfoMap.set(clientId, { ip: clientIp, mac: clientMac, deviceName });
-      updateStatusBadge();
+      showBroadcastState();
       renderBcClients();
-      showToast('Client connected', 'success');
+      showToast('Listener connected', 'success');
       await setupPeerConnection(clientId);
     });
 
     api.onClientDisconnected((clientId) => {
       clientInfoMap.delete(clientId);
       cleanupPeerConnection(clientId);
-      updateStatusBadge();
+      showBroadcastState();
       renderBcClients();
-      showToast('Client disconnected', 'error');
+      showToast('Listener disconnected', 'error');
     });
 
     api.onSignalingMessage(async (clientId, message) => {
@@ -342,7 +300,6 @@ export async function startBroadcast(): Promise<void> {
 
 export async function stopBroadcast(): Promise<void> {
   isBroadcastRunning = false;
-  broadcastStateCallback?.();
   api.removeAllListeners('signaling-message');
   api.removeAllListeners('client-connected');
   api.removeAllListeners('client-disconnected');
@@ -357,13 +314,8 @@ export async function stopBroadcast(): Promise<void> {
 
   await api.stopSignalingServer();
 
-  setPinControlsEnabled(true);
-  $<HTMLButtonElement>('btn-start-broadcast').style.display = 'flex';
-  $<HTMLButtonElement>('btn-stop-broadcast').style.display = 'none';
   $<HTMLDivElement>('bc-level-bar').style.width = '0%';
-  setStatus('bc-status-badge', 'idle', 'Idle');
-  const countEl = document.getElementById('bc-client-count');
-  if (countEl) countEl.textContent = `0 / ${maxClientsDisplay}`;
+  showBroadcastState();
   renderBcClients();
 }
 
@@ -385,6 +337,7 @@ $('bc-clear-pin').addEventListener('click', async () => {
   await api.saveSettings({ broadcastPin: '' });
 });
 
+$('bc-copy-address').addEventListener('click', () => copyAddress($('bc-server-ip').textContent ?? ''));
 $('bc-refresh-devices').addEventListener('click', refreshBroadcastDevices);
 $('btn-start-broadcast').addEventListener('click', startBroadcast);
 $('btn-stop-broadcast').addEventListener('click', stopBroadcast);
@@ -436,8 +389,6 @@ function applyMaxClients(value: number): void {
   $<HTMLInputElement>('bc-max-clients-input').value = String(clamped);
   maxClientsDisplay = clamped;
   api.saveSettings({ maxClients: clamped });
-  const countEl = document.getElementById('bc-client-count');
-  if (countEl) countEl.textContent = `${peerConnections.size} / ${maxClientsDisplay}`;
 }
 
 $<HTMLInputElement>('bc-max-clients-input').addEventListener('change', (e) => {
@@ -447,3 +398,5 @@ $<HTMLInputElement>('bc-max-clients-input').addEventListener('change', (e) => {
 
 $('bc-max-clients-dec').addEventListener('click', () => applyMaxClients(maxClientsDisplay - 1));
 $('bc-max-clients-inc').addEventListener('click', () => applyMaxClients(maxClientsDisplay + 1));
+
+renderBcClients();
