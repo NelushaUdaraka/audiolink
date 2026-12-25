@@ -5,8 +5,11 @@ $ErrorActionPreference = 'Stop'
 
 $next = '99.0.0'
 $url = 'http://127.0.0.1:8099'
-npx electron-builder build --win --publish never "-c.extraMetadata.version=$next" '-c.directories.output=dist-next' '-c.publish.provider=generic' "-c.publish.url=$url"
+npx electron-builder build --win --publish never "-c.extraMetadata.version=$next" '-c.directories.output=dist-next'
 if ($LASTEXITCODE -ne 0) { throw 'The newer version was not built' }
+# The update file names the installer as GitHub does, with dashes for spaces.
+Copy-Item "dist-next/AudioLink Setup $next.exe" "dist-next/AudioLink-Setup-$next.exe"
+Get-Content dist-next/latest.yml
 
 $dir = Join-Path $env:LOCALAPPDATA 'Programs/AudioLink'
 Set-Content (Join-Path $dir 'resources/app-update.yml') "provider: generic`nurl: $url`nupdaterCacheDirName: audiolink-updater`n"
