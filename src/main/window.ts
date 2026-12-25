@@ -1,5 +1,6 @@
 import { BrowserWindow, Tray, Menu, nativeImage, app, desktopCapturer, session } from 'electron';
 import path from 'node:path';
+import { openPcLink } from './pclink/window';
 import { loadSettings } from './settings';
 
 export let mainWindow: BrowserWindow | null = null;
@@ -11,7 +12,17 @@ export function setForceQuit(value: boolean): void {
   forceQuit = value;
 }
 
-function buildTray(): void {
+export function isQuitting(): boolean {
+  return forceQuit;
+}
+
+function showMainWindow(): void {
+  if (!mainWindow) createWindow();
+  mainWindow?.show();
+  mainWindow?.focus();
+}
+
+export function buildTray(): void {
   if (tray) return;
   const icon = nativeImage
     .createFromPath(path.join(__dirname, '../../build/icon.png'))
@@ -20,12 +31,13 @@ function buildTray(): void {
   tray.setToolTip('AudioLink');
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Show AudioLink', click: () => { mainWindow?.show(); mainWindow?.focus(); } },
+      { label: 'Show AudioLink', click: showMainWindow },
+      { label: 'Show PC Link', click: openPcLink },
       { type: 'separator' },
       { label: 'Quit AudioLink', click: () => app.quit() },
     ])
   );
-  tray.on('click', () => { mainWindow?.show(); mainWindow?.focus(); });
+  tray.on('click', showMainWindow);
 }
 
 function destroyTray(): void {
@@ -73,6 +85,9 @@ export function createWindow(): void {
       buildTray();
     }
   });
+
+  // PC Link can stay open after this window has closed.
+  mainWindow.on('closed', () => { mainWindow = null; });
 
   if (process.env.ELECTRON_RENDERER_URL) {
     mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-25
+
+### Added
+- PC Link: send game audio from a gaming PC to a streaming PC and bring the microphone back for in-game chat
+- Capture all audio, the foreground app or one app
+- One-click pairing, encrypted control messages, automatic reconnecting, and control of both PCs from either one
+- Adjustable latency (10 to 150 ms), network adapter choice, and live latency, ping and packet loss
+- In-game chat through VB-CABLE, with setup steps in the app
+- Setup offers to update when AudioLink is already installed
+
+### Changed
+- AudioLink asks before it downloads an update, then installs it and reopens by itself
+- Updates are checked every 6 hours while AudioLink runs
+
+### Fixed
+- Server names found on the network are always shown as plain text
+
 ## [0.13.0] - 2026-10-20
 
 ### Added

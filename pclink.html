@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:" />
+    <title>PC Link</title>
+  </head>
+  <body>
+    <header class="titlebar">
+      <button id="btn-settings" title="Settings" aria-label="Settings" aria-pressed="false">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
+        </svg>
+      </button>
+      <button id="btn-minimize" title="Minimize" aria-label="Minimize">
+        <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" aria-hidden="true"><path d="M0 5h10" /></svg>
+      </button>
+      <button id="btn-maximize" title="Maximize" aria-label="Maximize">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" rx="1" /></svg>
+      </button>
+      <button id="btn-close" class="close" title="Close" aria-label="Close">
+        <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" aria-hidden="true"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" /></svg>
+      </button>
+    </header>
+
+    <main>
+      <section class="status">
+        <div id="signal" class="signal" data-bars="0" tabindex="0" aria-describedby="signal-tip">
+          <span></span><span></span><span></span><span></span>
+          <div id="signal-tip" class="tip" role="tooltip"></div>
+        </div>
+        <div class="status-text" role="status">
+          <h1 id="status-title">Not connected</h1>
+          <p id="status-detail"></p>
+        </div>
+        <button id="btn-connection" class="button" hidden>Disconnect</button>
+      </section>
+
+      <div id="notice" class="notice" role="alert" hidden>
+        <span id="notice-text"></span>
+        <button id="btn-dismiss" class="icon-button" aria-label="Dismiss">
+          <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" aria-hidden="true"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9" /></svg>
+        </button>
+      </div>
+
+      <!-- Connected -->
+      <section id="view-link" class="panel" hidden>
+        <div class="pcs">
+          <span id="self-icon" class="pc-icon" aria-hidden="true"></span>
+          <div class="pc"><h2>This PC</h2><p id="self-name"></p></div>
+          <button id="btn-swap" class="icon-button" title="Swap Gaming PC and Streaming PC" aria-label="Swap Gaming PC and Streaming PC">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h16M16 4l4 4-4 4M20 16H4M8 12l-4 4 4 4" /></svg>
+          </button>
+          <div class="pc right"><h2>Remote PC</h2><p id="remote-name"></p></div>
+          <span id="remote-icon" class="pc-icon" aria-hidden="true"></span>
+        </div>
+
+        <div class="route">
+          <h2>Application
+            <span class="info" tabindex="0" aria-describedby="app-tip">i<span id="app-tip" class="tip" role="tooltip">Sends sound from the Gaming PC to a device on the Streaming PC.</span></span>
+          </h2>
+          <div class="ends">
+            <div class="end" data-owner="streaming">
+              <label id="output-label">Choose output device</label>
+              <div id="output" class="dropdown" data-label="output-label"></div>
+              <p id="output-notice" class="end-notice"></p>
+            </div>
+            <span class="arrow" aria-hidden="true">
+              <svg width="26" height="18" viewBox="0 0 26 18" fill="none" stroke="currentColor" stroke-width="2.25"><path d="M1 9h23M16 1.5L24 9l-8 7.5" /></svg>
+            </span>
+            <div class="end" data-owner="gaming">
+              <label id="source-label">Choose application audio</label>
+              <div id="source" class="dropdown" data-label="source-label"></div>
+              <p id="source-notice" class="end-notice"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="route mic">
+          <h2>Microphone
+            <span class="info" tabindex="0" aria-describedby="mic-tip">i<span id="mic-tip" class="tip" role="tooltip">Sends your microphone to the Gaming PC. In the game, pick the device shown here as your microphone.</span></span>
+          </h2>
+          <div class="ends">
+            <div class="end" data-owner="streaming">
+              <label id="mic-label">Choose mic for in-game chat</label>
+              <div id="mic" class="dropdown" data-label="mic-label"></div>
+              <p id="mic-notice" class="end-notice"></p>
+            </div>
+            <span class="arrow" aria-hidden="true">
+              <svg width="26" height="18" viewBox="0 0 26 18" fill="none" stroke="currentColor" stroke-width="2.25"><path d="M1 9h23M16 1.5L24 9l-8 7.5" /></svg>
+            </span>
+            <div class="end" data-owner="gaming">
+              <span class="label-space"></span>
+              <p id="virtual-mic" class="virtual-mic"></p>
+              <button id="btn-virtual-mic" class="button" hidden>Set up virtual microphone</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Not connected -->
+      <section id="view-find" class="panel" hidden>
+        <ul id="peers" class="peers"></ul>
+        <p id="searching" class="searching">Searching for PCs. Open PC Link on the other PC.</p>
+        <form id="manual" class="manual">
+          <label for="address">Enter address manually</label>
+          <input id="address" placeholder="192.168.1.20" autocomplete="off" spellcheck="false" />
+          <button class="button">Connect</button>
+        </form>
+        <label class="check"><input type="checkbox" id="auto-connect" /> Connect automatically when AudioLink starts</label>
+      </section>
+
+      <!-- Settings -->
+      <section id="view-settings" class="panel settings" hidden>
+        <div class="settings-head"><h2>Network</h2><button id="btn-done" class="button">Done</button></div>
+        <div class="setting">
+          <span id="adapter-label">Network adapter</span>
+          <div id="adapter" class="dropdown" data-label="adapter-label"></div>
+        </div>
+        <div class="setting">
+          <label for="latency">Audio latency</label>
+          <input type="range" id="latency" min="10" max="150" step="5" />
+          <output id="latency-value" for="latency"></output>
+        </div>
+        <p class="hint">Move right if you hear gaps. Lower values reduce the delay.</p>
+        <details>
+          <summary>Advanced</summary>
+          <div class="setting">
+            <label for="discovery-port">Discovery port</label>
+            <input type="number" id="discovery-port" min="1024" max="65535" />
+          </div>
+          <p class="hint">Use the same port on both PCs.</p>
+          <p class="hint">Address of this PC: <span id="self-address"></span></p>
+        </details>
+        <h2>Paired PCs</h2>
+        <ul id="paired" class="peers"></ul>
+        <h2>Help</h2>
+        <p class="hint">In-game chat needs VB-CABLE on the Gaming PC. VB-CABLE is donationware by VB-Audio, all participations are welcome.</p>
+        <button id="btn-vb-cable" class="button">Open vb-audio.com</button>
+        <p id="version" class="hint"></p>
+      </section>
+    </main>
+
+    <dialog id="pair-dialog" aria-labelledby="pair-title">
+      <h2 id="pair-title"></h2>
+      <p>It will be able to use the microphone, hear app audio and change PC Link settings on this PC. Only allow a PC you own.</p>
+      <div class="dialog-buttons">
+        <button id="btn-allow" class="button">Allow</button>
+        <button id="btn-decline" class="button" autofocus>Decline</button>
+      </div>
+    </dialog>
+
+    <dialog id="cable-dialog" aria-labelledby="cable-title">
+      <h2 id="cable-title">Set up virtual microphone</h2>
+      <p id="cable-where"></p>
+      <ol>
+        <li>Download VB-CABLE from vb-audio.com and unzip it.</li>
+        <li>Right-click VBCABLE_Setup_x64 and choose Run as administrator.</li>
+        <li>Restart the PC and open PC Link again.</li>
+      </ol>
+      <p>VB-CABLE is donationware by VB-Audio, all participations are welcome.</p>
+      <div class="dialog-buttons">
+        <button id="btn-get-cable" class="button">Open vb-audio.com</button>
+        <button id="btn-close-cable" class="button">Close</button>
+      </div>
+    </dialog>
+    <script type="module" src="/src/renderer/pclink/app.ts"></script>
+  </body>
+</html>

@@ -18,7 +18,7 @@ export default defineConfig({
       lib: {
         entry: {
           index: 'src/preload/index.ts',
-          pclinkLab: 'src/preload/pclinkLab.ts'
+          pclink: 'src/preload/pclink.ts'
         }
       }
     },
@@ -31,7 +31,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'index.html'),
-          pclinkLab: resolve(__dirname, 'pclink-lab.html')
+          pclink: resolve(__dirname, 'pclink.html')
         }
       }
     }

@@ -2,6 +2,8 @@
 // AudioLink — Shared Type Definitions
 // ═══════════════════════════════════════════════════════════════════════════
 
+import type { PcLinkSettings } from './pclink-types';
+
 // ─── Signaling Message Types ─────────────────────────────────────────────
 
 export interface SignalingOffer {
@@ -78,6 +80,7 @@ export interface DiscoveredServer {
 }
 
 export interface AppSettings {
+  pcLink?: PcLinkSettings;
   lastIp: string;
   lastPort: number;
   autoUpdate?: boolean;
@@ -146,6 +149,10 @@ export interface ElectronAPI {
   // Settings export / import
   exportSettings: () => Promise<{ success: boolean; error?: string }>;
   importSettings: () => Promise<{ success: boolean; settings?: AppSettings; error?: string }>;
+
+  // PC Link
+  openPcLink: () => Promise<void>;
+  onPcLinkConnected: (callback: (connected: boolean) => void) => void;
 
   // Auto-updates
   onUpdateChecking: (callback: () => void) => void;

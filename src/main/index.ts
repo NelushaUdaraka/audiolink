@@ -7,7 +7,7 @@ import { registerSignalingIpc, getWss } from './ipc/signaling';
 import { registerDiscoveryIpc } from './ipc/discovery';
 import { initAutoUpdater, registerUpdateSettingsIpc } from './ipc/updater';
 import { registerHotkeysIpc } from './ipc/hotkeys';
-import { LAB_FLAG, openLabWindow } from './pclink/lab';
+import { openPcLinkIfAutomatic, registerPcLinkIpc } from './pclink/window';
 
 // ─── Redirect Chromium cache to writable app-local dir ───────────────────────
 // Fixes "Unable to move the cache: Access is denied" on managed machines.
@@ -15,13 +15,9 @@ import { LAB_FLAG, openLabWindow } from './pclink/lab';
 app.setPath('userData', userDataPath);
 app.commandLine.appendSwitch('disk-cache-dir', path.join(userDataPath, 'cache'));
 
-// PC Link test window: development aid, opened instead of the normal app.
-const isLab = process.argv.includes(LAB_FLAG);
-if (isLab) {
-  // Without this, WebRTC may hide local addresses, and PC Link needs them to
-  // keep its traffic on one network adapter.
-  app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
-}
+// WebRTC may otherwise hide local addresses, and PC Link needs them to keep its
+// traffic on one network adapter.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
 // ─── Register IPC handlers ───────────────────────────────────────────────────
 // Handlers close over mainWindow via lazy reference — safe to register early.
@@ -30,15 +26,12 @@ registerSignalingIpc();
 registerDiscoveryIpc();
 registerUpdateSettingsIpc();
 registerHotkeysIpc();
+registerPcLinkIpc();
 
 // ─── App lifecycle ────────────────────────────────────────────────────────────
 app.whenReady().then(() => {
-  if (isLab) {
-    openLabWindow();
-    return;
-  }
-
   createWindow();
+  openPcLinkIfAutomatic();
   initAutoUpdater();
 
   app.on('activate', () => {

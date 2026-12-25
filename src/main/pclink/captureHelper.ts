@@ -3,7 +3,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { FrameAligner, LineReader } from './pcm';
-import type { AudioSource, CaptureStatus, OpenApp } from '../../pclink-types';
+import type { CaptureStatus, CaptureTarget, OpenApp } from '../../pclink-types';
 
 function helperPath(): string {
   if (process.env.AUDIOLINK_CAPTURE_HELPER) return process.env.AUDIOLINK_CAPTURE_HELPER;
@@ -40,7 +40,7 @@ export class AppCapture {
     private readonly onStatus: (status: CaptureStatus) => void
   ) {}
 
-  start(source: AudioSource): void {
+  start(source: CaptureTarget): void {
     this.stop();
     if (source.kind === 'all') {
       // Leaving out our own process tree keeps received audio from echoing back.
@@ -100,10 +100,10 @@ export class AppCapture {
       for (const line of lines.push(text)) {
         const event = JSON.parse(line) as { event: string; step?: string; hresult?: string };
         if (event.event === 'started') {
-          this.onStatus({ state: 'capturing', pid, title });
+          this.onStatus({ state: 'capturing', title });
         } else if (event.event === 'target-exited') {
           reported = true;
-          this.onStatus({ state: 'app-closed', pid, title });
+          this.onStatus({ state: 'app-closed' });
         } else if (event.event === 'error') {
           reported = true;
           this.onStatus({ state: 'error', message: `${event.step} failed (${event.hresult})` });
