@@ -29,11 +29,11 @@ button { border: 0; background: none; cursor: pointer; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 1px; border-radius: 4px; }
 
-/* Title bar */
-.titlebar { flex: none; display: flex; justify-content: flex-end; height: 32px; -webkit-app-region: drag; }
-.titlebar button { width: 46px; height: 32px; display: grid; place-items: center; -webkit-app-region: no-drag; }
-.titlebar button:hover, .titlebar button[aria-pressed='true'] { background: #333; }
-.titlebar .close:hover { background: #c42b1c; }
+/* Toolbar */
+.toolbar { flex: none; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; font-weight: 600; }
+.toolbar span { flex: 1; }
+.toolbar button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 4px; }
+.toolbar button:hover, .toolbar button[aria-pressed='true'] { background: #333; }
 
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 37px 32px; }
 
