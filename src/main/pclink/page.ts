@@ -3,17 +3,15 @@ import {
   ipcMain,
   MessageChannelMain,
   powerMonitor,
-  screen,
   shell,
   WebContentsView,
-  type BrowserWindow,
   type IpcMainEvent,
   type MessagePortMain,
   type Rectangle,
 } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
-import { mainWindow, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH } from '../window';
+import { mainWindow } from '../window';
 import { listAdapters } from './adapters';
 import { latency, pcChoices } from './messages';
 import { PcLinkService } from './service';
@@ -30,9 +28,6 @@ import {
 
 const VB_CABLE_PAGE = 'https://vb-audio.com/Cable/';
 
-/** The layout of the page needs this much room. */
-const MIN_WIDTH = 646;
-
 let page: WebContentsView | null = null;
 let service: PcLinkService | null = null;
 let source: SourceCapture | null = null;
@@ -40,8 +35,6 @@ let audioPort: MessagePortMain | null = null;
 let capturing: SourceChoice | null = null;
 let viewQueued = false;
 let shown = false;
-/** The window width to go back to when the user leaves the page. */
-let narrowWidth: number | null = null;
 
 /**
  * PC Link has its own page inside the main window. The audio runs in that page,
@@ -59,7 +52,8 @@ function createPage(): void {
     },
   });
   page = created;
-  created.setBackgroundColor('#1f1f1f');
+  // The main page shows through, so both share one background.
+  created.setBackgroundColor('#00000000');
   created.setVisible(false);
   created.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.contentView.addChildView(created);
@@ -114,7 +108,6 @@ function showPage(area: Rectangle): void {
   page?.setBounds(area);
   if (shown) return;
   shown = true;
-  widenWindow();
   page?.setVisible(true);
   page?.webContents.focus();
 }
@@ -123,7 +116,6 @@ function hidePage(): void {
   if (shown) {
     shown = false;
     page?.setVisible(false);
-    restoreWidth();
   }
   closeIfUnused();
 }
@@ -131,33 +123,6 @@ function hidePage(): void {
 /** Without a link, a hidden page would only make this PC visible to others. */
 function closeIfUnused(): void {
   if (!shown && !service?.active) closePage();
-}
-
-function setWidth(win: BrowserWindow, width: number): void {
-  const bounds = win.getBounds();
-  const { workArea } = screen.getDisplayMatching(bounds);
-  const centered = bounds.x - Math.round((width - bounds.width) / 2);
-  const x = Math.max(workArea.x, Math.min(centered, workArea.x + workArea.width - width));
-  win.setBounds({ ...bounds, x, width });
-}
-
-function widenWindow(): void {
-  if (!mainWindow) return;
-  const { width } = mainWindow.getNormalBounds();
-  if (width < MIN_WIDTH && !mainWindow.isMaximized()) {
-    narrowWidth = width;
-    setWidth(mainWindow, MIN_WIDTH);
-  }
-  mainWindow.setMinimumSize(MIN_WIDTH, WINDOW_MIN_HEIGHT);
-}
-
-function restoreWidth(): void {
-  if (!mainWindow) return;
-  mainWindow.setMinimumSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
-  // Keep the size if the user changed it in the meantime.
-  const unchanged = !mainWindow.isMaximized() && mainWindow.getBounds().width === MIN_WIDTH;
-  if (narrowWidth !== null && unchanged) setWidth(mainWindow, narrowWidth);
-  narrowWidth = null;
 }
 
 function tellMainWindow(connected: boolean): void {

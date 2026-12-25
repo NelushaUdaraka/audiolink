@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-25
+
+### Changed
+- PC Link uses the same colours and font as the rest of AudioLink, in the dark and the light theme
+- The window opens at 560 x 700, which fits every mode, and no longer changes size when PC Link opens
+
 ## [0.14.1] - 2026-12-25
 
 ### Changed
@@ -74,7 +80,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - NSIS-based Windows installer with per-user install support
 - Compact translucent UI with Server, Client, and Broadcast modes
 
-[Unreleased]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.1...HEAD
+[Unreleased]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.2...HEAD
+[0.14.2]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/NelushaUdaraka/audiolink/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/NelushaUdaraka/audiolink/compare/v0.12.2...v0.13.0

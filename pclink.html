@@ -3,9 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws:" />
+    <meta name="color-scheme" content="dark light" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' ws:" />
     <title>PC Link</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body>
     <header class="toolbar">
@@ -143,7 +144,7 @@
       <h2 id="pair-title"></h2>
       <p>It will be able to use the microphone, hear app audio and change PC Link settings on this PC. Only allow a PC you own.</p>
       <div class="dialog-buttons">
-        <button id="btn-allow" class="button">Allow</button>
+        <button id="btn-allow" class="button primary">Allow</button>
         <button id="btn-decline" class="button" autofocus>Decline</button>
       </div>
     </dialog>
