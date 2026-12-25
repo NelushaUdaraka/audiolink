@@ -1,4 +1,4 @@
-import { api, $, showToast, setHero, syncSliderFill, createDeviceRow } from './utils';
+import { api, $, showView, showToast, setHero, syncSliderFill, createDeviceRow } from './utils';
 import type { DiscoveredServer } from '../types';
 
 let clientWebSocket: WebSocket | null = null;
@@ -59,24 +59,30 @@ function showClientState(): void {
 }
 
 // ─── Discovery ────────────────────────────────────────────────────────────────
-const servers = new Map<string, DiscoveredServer>();
-let discoveryTimeout: ReturnType<typeof setTimeout> | null = null;
+// Every server announces itself every 2 seconds
+const servers = new Map<string, DiscoveredServer & { seen: number }>();
+const SERVER_GONE_MS = 7000;
 const DISCOVERY_TIMEOUT_MS = 10000;
+let discoveryTimeout: ReturnType<typeof setTimeout> | null = null;
+let goneInterval: ReturnType<typeof setInterval> | null = null;
+
+function connectTo(server: DiscoveredServer): void {
+  $<HTMLInputElement>('server-ip-input').value = server.ip;
+  $<HTMLInputElement>('server-port-input').value = String(server.port);
+  connectClient({ ip: server.ip, port: String(server.port), name: server.name });
+}
 
 function renderServers(): void {
-  $('discovered-servers-list').replaceChildren(...[...servers].map(([address, server]) => {
-    const connecting = phase === 'connecting' && target !== null && addressOf(target) === address;
-    return createDeviceRow('server', server.name, address, [{
-      label: connecting ? 'Connecting' : 'Connect',
+  const isTarget = (address: string): boolean => target !== null && addressOf(target) === address;
+
+  $('discovered-servers-list').replaceChildren(...[...servers].map(([address, server]) =>
+    createDeviceRow('server', server.name, address, [{
+      label: phase === 'connecting' && isTarget(address) ? 'Connecting' : 'Connect',
       style: 'btn--sm btn--accent',
       disabled: phase === 'connecting',
-      run: () => {
-        $<HTMLInputElement>('server-ip-input').value = server.ip;
-        $<HTMLInputElement>('server-port-input').value = String(server.port);
-        connectClient({ ip: server.ip, port: String(server.port), name: server.name });
-      },
-    }]);
-  }));
+      run: () => connectTo(server),
+    }])
+  ));
   $('scanning').hidden = !scanning;
   $('btn-rescan').hidden = scanning;
   $('discovery-empty').hidden = servers.size > 0;
@@ -84,14 +90,42 @@ function renderServers(): void {
   $('discovery-empty-text').textContent = scanning
     ? 'Servers appear here as soon as they start streaming.'
     : 'Start Server or Broadcast on the other PC. If it is already running, a firewall may be blocking the search, so enter its address below.';
+
+  // Home: one click connects and opens Client, which shows the PIN prompt and any problem
+  $('home-servers-list').replaceChildren(...[...servers].map(([address, server]) => {
+    const inUse = getIsClientBusy() && isTarget(address);
+    return createDeviceRow('server', server.name, address, [{
+      label: inUse ? 'Open' : 'Listen',
+      style: 'btn--sm btn--accent',
+      run: () => {
+        if (!inUse) connectTo(server);
+        openClient();
+      },
+    }]);
+  }));
+  $('home-servers-empty').hidden = servers.size > 0;
 }
 
-export function startDiscoverySession(): void {
-  servers.clear();
+function removeGoneServers(): void {
+  const before = servers.size;
+  for (const [address, server] of servers) {
+    if (Date.now() - server.seen > SERVER_GONE_MS) servers.delete(address);
+  }
+  if (servers.size === before) return;
+  showClientState();
+  renderServers();
+}
+
+/** Home searches for as long as it is open. Client stops after a while and offers to scan again. */
+export function startDiscoverySession(limited: boolean): void {
+  if (discoveryTimeout) { clearTimeout(discoveryTimeout); discoveryTimeout = null; }
+  if (limited) discoveryTimeout = setTimeout(stopDiscoverySession, DISCOVERY_TIMEOUT_MS);
+  if (scanning) return;
   scanning = true;
+  // Servers from the last search get the time to announce themselves again
+  for (const server of servers.values()) server.seen = Date.now();
+  goneInterval = setInterval(removeGoneServers, 1000);
   api.startDiscovery();
-  if (discoveryTimeout) clearTimeout(discoveryTimeout);
-  discoveryTimeout = setTimeout(stopDiscoverySession, DISCOVERY_TIMEOUT_MS);
   showClientState();
   renderServers();
 }
@@ -99,6 +133,7 @@ export function startDiscoverySession(): void {
 /** Stops only the search. The connection stays alive. */
 export function stopDiscoverySession(): void {
   if (discoveryTimeout) { clearTimeout(discoveryTimeout); discoveryTimeout = null; }
+  if (goneInterval) { clearInterval(goneInterval); goneInterval = null; }
   if (!scanning) return;
   scanning = false;
   api.stopDiscovery();
@@ -106,13 +141,26 @@ export function stopDiscoverySession(): void {
   renderServers();
 }
 
-api.onServerDiscovered((server) => {
-  const address = `${server.ip}:${server.port}`;
-  if (servers.has(address)) return;
-  servers.set(address, server);
+api.onServerDiscovered((found) => {
+  const address = `${found.ip}:${found.port}`;
+  const known = servers.get(address);
+  const name = found.name.replace(/ - AudioLink$/, '');
+  servers.set(address, { ...found, name, seen: Date.now() });
+  if (known?.name === name) return;
   showClientState();
   renderServers();
 });
+
+/** Opens the Client screen: the running connection, or the search. */
+export async function openClient(): Promise<void> {
+  showView('view-client');
+  startDiscoverySession(true);
+  if (getIsClientBusy()) return;
+  const settings = await api.getSettings();
+  if (!settings.lastIp || getIsClientBusy()) return;
+  $<HTMLInputElement>('server-ip-input').value = settings.lastIp;
+  $<HTMLInputElement>('server-port-input').value = String(settings.lastPort || 8765);
+}
 
 // ─── Level meter ─────────────────────────────────────────────────────────────
 function setupLevelMeter(stream: MediaStream): void {
@@ -306,8 +354,16 @@ async function setupPeerConnection(offerSdp: string): Promise<void> {
 // ─── Public API ───────────────────────────────────────────────────────────────
 /** True from the first audio until the connection ends. */
 export function getIsClientConnected(): boolean { return hasSession(); }
-export function getIsClientBusy(): boolean { return phase === 'connecting' || hasSession(); }
-export function getIsClientMuted(): boolean { return isMuted; }
+function getIsClientBusy(): boolean { return phase === 'connecting' || hasSession(); }
+
+/** What Home says about the connection, or null without one. */
+export function getClientSummary(): { title: string; name: string } | null {
+  if (!target || !getIsClientBusy()) return null;
+  const title = phase === 'connecting' ? 'Connecting'
+    : phase === 'interrupted' ? 'Connection interrupted'
+    : isMuted ? 'Muted' : 'Receiving audio';
+  return { title, name: nameOf(target) };
+}
 export function setClientStateCallback(cb: () => void): void { clientStateCallback = cb; }
 
 /** What to tell the user when the server ends the connection. The reasons are set in signaling.ts. */
@@ -590,7 +646,7 @@ $('manual-connect').addEventListener('submit', (e) => {
   connectClient({ ip, port, name: servers.get(`${ip}:${port}`)?.name });
 });
 $('btn-retry').addEventListener('click', () => { if (target) connectClient(target); });
-$('btn-rescan').addEventListener('click', startDiscoverySession);
+$('btn-rescan').addEventListener('click', () => startDiscoverySession(true));
 $('btn-disconnect').addEventListener('click', disconnectClient);
 
 $('output-device-select').addEventListener('change', () => {

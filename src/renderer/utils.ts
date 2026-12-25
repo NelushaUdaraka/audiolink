@@ -65,7 +65,7 @@ export function showView(viewId: string): void {
 export type HeroState = '' | 'wait' | 'live' | 'error';
 
 /** Says what a mode is doing, at the top of its screen. */
-export function setHero(prefix: 'server' | 'bc' | 'client', state: HeroState, title: string, detail: string): void {
+export function setHero(prefix: 'home' | 'server' | 'bc' | 'client', state: HeroState, title: string, detail: string): void {
   const hero = $(`${prefix}-hero`);
   if (state) hero.dataset.state = state;
   else delete hero.dataset.state;

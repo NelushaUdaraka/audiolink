@@ -4,22 +4,12 @@ import fs from 'node:fs';
 import { mainWindow, setMinimizeToTray } from '../window';
 import { loadSettings, saveSettings } from '../settings';
 import { withoutPairing } from '../pclink/settings';
+import { getLocalIP } from './discovery';
 import type { AppSettings, BlacklistEntry } from '../../types';
-
-function getLocalIP(): string {
-  const interfaces = os.networkInterfaces();
-  for (const name of Object.keys(interfaces)) {
-    const ifaceList = interfaces[name];
-    if (!ifaceList) continue;
-    for (const iface of ifaceList) {
-      if (iface.family === 'IPv4' && !iface.internal) return iface.address;
-    }
-  }
-  return '127.0.0.1';
-}
 
 export function registerWindowIpc(): void {
   ipcMain.handle('get-local-ip', (): string => getLocalIP());
+  ipcMain.handle('get-host-name', (): string => os.hostname());
   ipcMain.handle('get-settings', (): AppSettings => withoutPairing(loadSettings()));
   ipcMain.handle('save-settings', (_e, partial: Partial<AppSettings>) => saveSettings(partial));
 

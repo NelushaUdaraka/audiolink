@@ -3,26 +3,7 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* ─── Home Screen ─────────────────────────────────────────────────────────── */
-.home-brand {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-block: 14px 26px;
-}
-
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  flex-shrink: 0;
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-
-.brand-mark svg { width: 33px; height: 24px; }
+.hero-icon--home { background: var(--surface); border: 1px solid var(--border); }
 
 /* Equalizer logo: resting shape when idle, moves only while audio is live */
 .eq-bar {
@@ -41,83 +22,87 @@ body.is-live .eq-bar {
   to   { transform: scaleY(1); }
 }
 
-.app-title {
-  font-size: var(--fs-xl);
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 30px;
-}
+.home-panels { flex: 1 0 auto; display: flex; flex-direction: column; gap: 12px; max-height: 720px; }
+.home-panels .panel { flex: none; }
+.home-panels .panel:first-child { flex: 1 0 auto; }
+.home-listen { padding-bottom: 12px; }
 
-.app-subtitle { font-size: var(--fs-sm); line-height: 18px; color: var(--text-2); }
-
-.mode-tiles {
-  flex: 1 0 auto;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 12px;
-  max-height: 520px;
-}
-
-.mode-tile {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 186px;
-  padding: 18px 16px 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-card);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, transform var(--dur-fast) ease;
-}
-
-.mode-tile:hover  { background: var(--surface-2); border-color: var(--border-strong); }
-.mode-tile:active { transform: scale(0.99); }
-.mode-tile:has(.mode-tile-live:not([hidden])) { border-color: var(--success); }
-.mode-tile:has(.mode-tile-live:not([hidden])) .mode-tile-desc { display: none; }
-
-.mode-tile--server    { --mode: var(--mode-server); }
-.mode-tile--broadcast { --mode: var(--mode-broadcast); }
-.mode-tile--client    { --mode: var(--mode-client); }
-.mode-tile--pclink    { --mode: var(--mode-pclink); }
-
-/* Which way the audio goes. The filled screen is this PC. */
-.mode-flow { flex: 1 1 0px; width: 100%; height: 0; min-height: 0; margin-bottom: 14px; }
-.mode-flow > * { stroke: var(--mode); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.mode-flow .me { fill: var(--mode); }
-.mode-flow .other { stroke: var(--text-3); }
-
-.mode-tile-title { font-size: 16px; font-weight: 600; line-height: 22px; letter-spacing: -0.01em; }
-.mode-tile-desc,
-.mode-tile-live { margin-top: 2px; font-size: var(--fs-sm); line-height: 18px; }
-.mode-tile-desc { color: var(--text-2); }
-
-.mode-tile-live { display: flex; align-items: center; gap: 7px; font-weight: 600; color: var(--success); }
-.mode-tile-live::before { content: ''; width: 7px; height: 7px; flex-shrink: 0; border-radius: 50%; background: currentColor; }
-
-/* Descriptions wrap in a narrow window, so keep the titles on one line */
-@media (max-width: 540px) {
-  .mode-tile-desc, .mode-tile-live { min-height: 36px; }
-  .mode-tile-live { align-items: flex-start; }
-  .mode-tile-live::before { margin-top: 6px; }
-}
-
-.home-legend {
+/* Rows that fill the width of their panel */
+.home-client,
+.home-pclink {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-  font-size: var(--fs-xs);
-  line-height: 16px;
-  color: var(--text-2);
+  width: 100%;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  transition: background-color var(--dur-fast) ease;
 }
 
-.home-legend span { width: 14px; height: 10px; border-radius: 2px; background: currentColor; }
+.home-client { height: 44px; gap: 10px; border-top: 1px solid var(--divider); font-size: var(--fs-sm); font-weight: 500; }
+.home-client > span { flex: 1; min-width: 0; }
+.home-pclink { height: 64px; gap: 14px; }
+.home-client:hover,
+.home-pclink:hover { background: var(--hover); }
+.home-client:focus-visible,
+.home-pclink:focus-visible { outline-offset: -3px; border-radius: var(--radius-md); }
+
+.home-client,
+.home-pclink,
+.share-mode { color: var(--text); text-align: left; cursor: pointer; }
+.home-client > .icon,
+.home-pclink > .icon { color: var(--text-3); }
+
+.share-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+.share-mode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  padding: 0 12px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.share-mode:hover { background: var(--surface-2); border-color: var(--border-strong); }
+.share-mode:has(.mode-live:not([hidden])) { border-color: var(--success); }
+
+.mode-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+
+.mode-icon--server    { background: var(--mode-server-soft);    color: var(--mode-server); }
+.mode-icon--broadcast { background: var(--mode-broadcast-soft); color: var(--mode-broadcast); }
+.mode-icon--pclink    { background: var(--mode-pclink-soft);    color: var(--mode-pclink); }
+
+.mode-text { flex: 1; min-width: 0; }
+.mode-text > span { display: block; }
+.mode-name { font-size: var(--fs-md); font-weight: 600; line-height: 20px; }
+.mode-desc,
+.mode-live { font-size: var(--fs-xs); line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mode-desc { color: var(--text-2); }
+.mode-desc:has(+ .mode-live:not([hidden])) { display: none; }
+.mode-live { font-weight: 600; color: var(--success); }
+.mode-live::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+.home-client .mode-live { font-size: var(--fs-sm); line-height: 18px; }
 
 /* ─── View Header ─────────────────────────────────────────────────────────── */
 .view-header {

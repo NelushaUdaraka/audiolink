@@ -45,11 +45,10 @@ Grab the latest Windows installer from the [Releases](https://github.com/Nelusha
 5. All clients that connect will receive the same audio stream simultaneously.
 
 ### Client Mode
-1. Click **Client** on the main menu.
-2. The app automatically scans for active servers via UDP discovery.
-3. Click **Connect** next to a server.
-4. If discovery is blocked by a firewall, enter the server's address under **Enter address manually** and click **Connect**.
-5. Adjust the **Volume** slider as needed (supports up to 300% boost).
+1. The main menu lists the PCs on your network that share audio, found via UDP discovery.
+2. Click **Listen** next to a PC, and enter its **PIN** if it asks for one.
+3. If discovery is blocked by a firewall, click **Enter an address instead**, enter the server's address and click **Connect**.
+4. Adjust the **Volume** slider as needed (supports up to 300% boost).
 
 ### PC Link (gaming PC + streaming PC)
 
