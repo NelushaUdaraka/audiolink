@@ -20,9 +20,9 @@ function Get-Version {
 }
 "Installed first: $(Get-Version)"
 
-$server = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', 'dist-next' -PassThru
+$server = Start-Process python -ArgumentList '-m', 'http.server', '8099', '--bind', '127.0.0.1', '--directory', 'dist-next' -PassThru -RedirectStandardError 'dist-next/server.log'
 try {
-  $first = Start-Process (Join-Path $dir 'AudioLink.exe') -PassThru
+  $first = Start-Process (Join-Path $dir 'AudioLink.exe') -PassThru -RedirectStandardError 'dist-next/app.log'
   $shell = New-Object -ComObject WScript.Shell
   $answered = $false
   $updated = $false
@@ -37,7 +37,17 @@ try {
     }
     if ((Get-Version) -eq $next) { $updated = $true; break }
   }
-  if (-not $answered) { throw 'AudioLink did not ask to update' }
+  if (-not $answered) {
+    # Say how far the app got: did it run, reach the server, or show the question?
+    "First process ended: $($first.HasExited)"
+    'Windows:'
+    Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "  $($_.ProcessName) ($($_.Id)): $($_.MainWindowTitle)" }
+    'Requests to the server:'
+    Get-Content 'dist-next/server.log' -ErrorAction SilentlyContinue
+    'Errors from the app:'
+    Get-Content 'dist-next/app.log' -ErrorAction SilentlyContinue
+    throw 'AudioLink did not ask to update'
+  }
   if (-not $updated) { throw 'The update was not installed' }
   "Installed now: $(Get-Version)"
 
