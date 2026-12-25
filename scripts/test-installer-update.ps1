@@ -6,10 +6,17 @@ $new = Get-ChildItem dist/AudioLink*Setup*.exe | Select-Object -First 1
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $old = Join-Path $env:RUNNER_TEMP 'AudioLink-Setup-0.13.0.exe'
 Invoke-WebRequest 'https://github.com/NelushaUdaraka/audiolink/releases/download/v0.13.0/AudioLink-Setup-0.13.0.exe' -OutFile $old
-Start-Process $old -ArgumentList '/S', '/currentuser' -Wait
+# Compare with the published checksum, so a broken download is not mistaken for a broken setup.
+$published = (Invoke-RestMethod 'https://api.github.com/repos/NelushaUdaraka/audiolink/releases/tags/v0.13.0').assets |
+  Where-Object { $_.name -eq 'AudioLink-Setup-0.13.0.exe' }
+$hash = 'sha256:' + (Get-FileHash $old -Algorithm SHA256).Hash.ToLower()
+"Downloaded 0.13.0: $((Get-Item $old).Length) of $($published.size) bytes, $hash"
+if ($published.digest -and $published.digest -ne $hash) { throw "The download is broken, expected $($published.digest)" }
+$first = Start-Process $old -ArgumentList '/S', '/currentuser' -Wait -PassThru
+"Setup of 0.13.0 ended with code $($first.ExitCode)"
 
 function Get-Installed {
-  Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+  Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
     Where-Object { $_.DisplayName -like 'AudioLink*' }
 }
 "Installed first: $((Get-Installed).DisplayVersion)"
