@@ -16,17 +16,22 @@ export default defineConfig({
   preload: {
     build: {
       lib: {
-        entry: 'src/preload/index.ts'
+        entry: {
+          index: 'src/preload/index.ts',
+          pclinkLab: 'src/preload/pclinkLab.ts'
+        }
       }
     },
     plugins: [externalizeDepsPlugin()]
   },
   renderer: {
     root: '.',
+    worker: { format: 'es' },
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'index.html')
+          index: resolve(__dirname, 'index.html'),
+          pclinkLab: resolve(__dirname, 'pclink-lab.html')
         }
       }
     }

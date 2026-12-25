@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
-import type { ElectronAPI, SignalingMessage, SignalingServerResult, StopServerResult } from '../types';
+import type { BlacklistEntry, ElectronAPI, SignalingMessage, SignalingServerResult, StopServerResult } from '../types';
 
 const electronAPI: ElectronAPI = {
   // Window controls
@@ -28,11 +28,11 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.send('send-to-client', clientId, message),
   disconnectClient: (clientId: string): void =>
     ipcRenderer.send('disconnect-client', clientId),
-  blacklistClient: (clientId: string): Promise<string[]> =>
+  blacklistClient: (clientId: string): Promise<BlacklistEntry[]> =>
     ipcRenderer.invoke('blacklist-client', clientId),
-  removeFromBlacklist: (ip: string): Promise<string[]> =>
-    ipcRenderer.invoke('remove-from-blacklist', ip),
-  getBlacklist: (): Promise<string[]> =>
+  removeFromBlacklist: (mac: string): Promise<BlacklistEntry[]> =>
+    ipcRenderer.invoke('remove-from-blacklist', mac),
+  getBlacklist: (): Promise<BlacklistEntry[]> =>
     ipcRenderer.invoke('get-blacklist'),
   onSignalingMessage: (callback: (clientId: string, message: SignalingMessage) => void): void => {
     ipcRenderer.on('signaling-message', (_event: IpcRendererEvent, clientId: string, message: SignalingMessage) =>

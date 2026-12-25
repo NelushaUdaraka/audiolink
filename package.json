@@ -15,7 +15,10 @@
     "make": "npm run kill-app && npm run clean && node scripts/build-icon.mjs && electron-vite build && node scripts/build-with-retry.mjs --publish never",
     "publish-update": "npm run kill-app && npm run clean && node scripts/build-icon.mjs && electron-vite build && node scripts/build-with-retry.mjs --publish always",
     "release": "electron-vite build && electron-builder build --win --publish always",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "build:helper": "node scripts/build-capture-helper.mjs",
+    "pclink-lab": "electron-vite preview -- --pclink-lab"
   },
   "build": {
     "appId": "com.audiolink.app",
@@ -31,7 +34,13 @@
       "build/icon.ico",
       "build/icon.png"
     ],
-    "extraResources": [],
+    "extraResources": [
+      {
+        "from": "native/capture-helper/bin",
+        "to": "capture-helper",
+        "filter": ["capture-helper.exe"]
+      }
+    ],
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico"

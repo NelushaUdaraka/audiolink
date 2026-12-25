@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PC Link test</title>
+  </head>
+  <body>
+    <h1>PC Link test</h1>
+    <p>Checks the three parts PC Link depends on. Run it on the Gaming PC, then copy the results.</p>
+
+    <section aria-labelledby="capture-title">
+      <h2 id="capture-title">1. Capture audio and send it over the network</h2>
+      <div class="row">
+        <label for="source">Audio source</label>
+        <select id="source"></select>
+        <button id="refresh-apps">Refresh</button>
+      </div>
+      <div class="row">
+        <label for="adapter">Network adapter</label>
+        <select id="adapter"></select>
+      </div>
+      <div class="row">
+        <label for="latency">Audio latency</label>
+        <input type="range" id="latency" min="10" max="150" step="5" value="40" />
+        <output id="latency-value" for="latency">40 ms</output>
+      </div>
+      <div class="row">
+        <label for="monitor">Play received audio on</label>
+        <select id="monitor"></select>
+      </div>
+      <div class="buttons">
+        <button id="start-capture">Start</button>
+        <button id="stop-capture" disabled>Stop</button>
+        <button id="measure-delay" disabled>Measure delay</button>
+      </div>
+      <div class="row"><span class="name">Status</span><output id="capture-status" role="status">Not started</output></div>
+      <div class="row"><span class="name">Captured level</span><meter id="captured-level" aria-label="Captured level"></meter></div>
+      <div class="row"><span class="name">Received level</span><meter id="received-level" aria-label="Received level"></meter></div>
+      <div class="row"><span class="name">Connection</span><output id="connection">-</output></div>
+      <div class="row"><span class="name">Measured delay</span><output id="delay">-</output></div>
+    </section>
+
+    <section aria-labelledby="mic-title">
+      <h2 id="mic-title">2. Send a microphone into VB-CABLE</h2>
+      <div class="row">
+        <label for="mic">Microphone</label>
+        <select id="mic"></select>
+      </div>
+      <div class="buttons">
+        <button id="start-mic">Start</button>
+        <button id="stop-mic" disabled>Stop</button>
+      </div>
+      <div class="row"><span class="name">Status</span><output id="mic-status" role="status">Not started</output></div>
+      <div class="row"><span class="name">Microphone level</span><meter id="mic-level" aria-label="Microphone level"></meter></div>
+      <div class="row"><span class="name">Level games receive</span><meter id="cable-level" aria-label="Level games receive"></meter></div>
+      <div class="row"><span class="name">VB-CABLE</span><a href="https://vb-audio.com/Cable/" target="_blank" rel="noreferrer">Official download page</a></div>
+    </section>
+
+    <div class="buttons"><button id="copy-results">Copy results</button><output id="copy-status" role="status"></output></div>
+    <script type="module" src="/src/renderer/pclink/lab.ts"></script>
+  </body>
+</html>

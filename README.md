@@ -84,6 +84,18 @@ npm run build
 npm run make
 ```
 
+### PC Link test window
+
+PC Link is in development. Its test window checks app audio capture, one-adapter networking and the VB-CABLE microphone. It needs Windows 11, CMake and the Visual Studio C++ build tools:
+
+```bash
+npm run build:helper
+npm run build
+npm run pclink-lab
+```
+
+Every pull request also produces a ready-to-run copy: download `AudioLink-PC-Link-test` from the **PC Link test build** workflow run, unzip it, and open `PC Link test.cmd`.
+
 ### Release
 
 Push a version tag to trigger the GitHub Actions release workflow:
