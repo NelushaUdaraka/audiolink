@@ -59,6 +59,10 @@ jobs:
         shell: pwsh
         run: ./scripts/test-installer-update.ps1
 
+      - name: Test the update question in the app
+        shell: pwsh
+        run: ./scripts/test-app-update.ps1
+
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:

@@ -105,3 +105,4 @@ __pycache__/
 # Capture helper build output
 native/capture-helper/build/
 native/capture-helper/bin/
+dist-next/
