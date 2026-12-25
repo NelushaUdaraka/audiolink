@@ -1,3 +1,4 @@
+import '../styles/base.css';
 import './app.css';
 import { AudioEngine, type EngineStatus } from './audioEngine';
 import { Dropdown } from './dropdown';
@@ -10,6 +11,15 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 let view: PcLinkView;
 let status: EngineStatus = { audioConnected: false, failing: false, stats: null };
 let settingsOpen = false;
+
+// ─── Theme ────────────────────────────────────────────────────────────────────
+
+// The main page saves the theme here, and other pages hear about each change.
+const applyTheme = (): void => {
+  document.body.classList.toggle('theme-light', localStorage.getItem('theme') === 'light');
+};
+window.addEventListener('storage', applyTheme);
+applyTheme();
 
 // ─── Dropdowns ────────────────────────────────────────────────────────────────
 

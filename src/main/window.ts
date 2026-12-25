@@ -2,9 +2,6 @@ import { BrowserWindow, Tray, Menu, nativeImage, app, desktopCapturer, session }
 import path from 'node:path';
 import { loadSettings } from './settings';
 
-export const WINDOW_MIN_WIDTH = 400;
-export const WINDOW_MIN_HEIGHT = 620;
-
 export let mainWindow: BrowserWindow | null = null;
 
 let tray: Tray | null = null;
@@ -48,10 +45,11 @@ export function setMinimizeToTray(enabled: boolean): void {
 
 export function createWindow(): void {
   mainWindow = new BrowserWindow({
-    width: WINDOW_MIN_WIDTH,
-    height: WINDOW_MIN_HEIGHT,
-    minWidth: WINDOW_MIN_WIDTH,
-    minHeight: WINDOW_MIN_HEIGHT,
+    // Wide enough for the content column of every mode, PC Link included.
+    width: 560,
+    height: 700,
+    minWidth: 500,
+    minHeight: 620,
     frame: false,
     titleBarStyle: 'hidden',
     backgroundColor: '#0a0a14',

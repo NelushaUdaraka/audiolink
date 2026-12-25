@@ -480,7 +480,7 @@ body:not(.has-update) #update-bar { border-bottom: 0; }
 }
 
 /* The PC Link page covers this view, so it must not move while it opens */
-#view-pclink { padding: 0; background: #1f1f1f; animation: none; }
+#view-pclink { padding: 0; animation: none; }
 
 #view-mode-select { justify-content: center; padding-bottom: 24px; }
 
