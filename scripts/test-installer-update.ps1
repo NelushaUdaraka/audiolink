@@ -2,7 +2,7 @@
 # "Yes" to its update question and checks that AudioLink was updated and opened.
 $ErrorActionPreference = 'Stop'
 
-$new = Get-ChildItem dist/AudioLink-Setup-*.exe | Select-Object -First 1
+$new = Get-ChildItem dist/AudioLink*Setup*.exe | Select-Object -First 1
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 $old = Join-Path $env:RUNNER_TEMP 'AudioLink-Setup-0.13.0.exe'
 Invoke-WebRequest 'https://github.com/NelushaUdaraka/audiolink/releases/download/v0.13.0/AudioLink-Setup-0.13.0.exe' -OutFile $old

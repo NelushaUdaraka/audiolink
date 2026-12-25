@@ -63,5 +63,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: AudioLink-Setup
-          path: dist/AudioLink-Setup-*.exe
+          path: dist/AudioLink*Setup*.exe
           retention-days: 30
