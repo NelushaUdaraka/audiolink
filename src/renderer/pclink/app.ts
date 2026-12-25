@@ -240,9 +240,7 @@ function draw(): void {
 
 const click = (id: string, action: () => void): void => $(id).addEventListener('click', action);
 
-click('btn-minimize', api.minimize);
-click('btn-maximize', api.maximize);
-click('btn-close', api.close);
+click('btn-back', api.back);
 click('btn-connection', api.disconnect);
 click('btn-dismiss', api.dismissError);
 click('btn-swap', api.swapRoles);

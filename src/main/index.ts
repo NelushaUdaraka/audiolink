@@ -7,7 +7,7 @@ import { registerSignalingIpc, getWss } from './ipc/signaling';
 import { registerDiscoveryIpc } from './ipc/discovery';
 import { initAutoUpdater, registerUpdateSettingsIpc } from './ipc/updater';
 import { registerHotkeysIpc } from './ipc/hotkeys';
-import { openPcLinkIfAutomatic, registerPcLinkIpc } from './pclink/window';
+import { startPcLinkIfAutomatic, registerPcLinkIpc } from './pclink/page';
 
 // ─── Redirect Chromium cache to writable app-local dir ───────────────────────
 // Fixes "Unable to move the cache: Access is denied" on managed machines.
@@ -31,7 +31,7 @@ registerPcLinkIpc();
 // ─── App lifecycle ────────────────────────────────────────────────────────────
 app.whenReady().then(() => {
   createWindow();
-  openPcLinkIfAutomatic();
+  startPcLinkIfAutomatic();
   initAutoUpdater();
 
   app.on('activate', () => {

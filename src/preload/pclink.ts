@@ -30,9 +30,7 @@ const pcLink: PcLinkAPI = {
   report: send('report'),
   openAudioPort: send('open-audio-port'),
   openVbCablePage: send('open-vb-cable-page'),
-  minimize: send('minimize'),
-  maximize: send('maximize'),
-  close: send('close'),
+  back: send('back'),
 };
 
 contextBridge.exposeInMainWorld('pcLink', pcLink);

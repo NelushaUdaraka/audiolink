@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-25
+
+### Changed
+- PC Link opens inside the AudioLink window instead of a separate one, and the audio keeps running when you go back
+- With automatic connection turned on, PC Link connects in the background when AudioLink starts
+
 ## [0.14.0] - 2026-12-25
 
 ### Added
@@ -68,7 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - NSIS-based Windows installer with per-user install support
 - Compact translucent UI with Server, Client, and Broadcast modes
 
-[Unreleased]: https://github.com/NelushaUdaraka/audiolink/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.0...v0.14.1
+[0.14.0]: https://github.com/NelushaUdaraka/audiolink/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/NelushaUdaraka/audiolink/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/NelushaUdaraka/audiolink/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/NelushaUdaraka/audiolink/compare/v0.12.0...v0.12.1

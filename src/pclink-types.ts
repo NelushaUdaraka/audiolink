@@ -167,9 +167,7 @@ export interface PcLinkAPI {
   /** Asks for captured audio; it arrives on a port posted as PCM_PORT_MESSAGE. */
   openAudioPort: () => void;
   openVbCablePage: () => void;
-  minimize: () => void;
-  maximize: () => void;
-  close: () => void;
+  back: () => void;
 }
 
 export const PCM_PORT_MESSAGE = 'pclink-pcm-port';

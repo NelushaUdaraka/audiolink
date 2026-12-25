@@ -151,7 +151,9 @@ export interface ElectronAPI {
   importSettings: () => Promise<{ success: boolean; settings?: AppSettings; error?: string }>;
 
   // PC Link
-  openPcLink: () => Promise<void>;
+  /** Shows PC Link in this area of the window, or hides it with null. */
+  placePcLink: (area: { x: number; y: number; width: number; height: number } | null) => void;
+  onPcLinkBack: (callback: () => void) => void;
   onPcLinkConnected: (callback: (connected: boolean) => void) => void;
 
   // Auto-updates

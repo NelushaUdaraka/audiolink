@@ -203,7 +203,16 @@ $('btn-broadcast-mode').addEventListener('click', () => {
   if (!getIsBroadcastRunning()) initBroadcast();
 });
 
-$('btn-pclink').addEventListener('click', () => api.openPcLink());
+$('btn-pclink').addEventListener('click', () => showView('view-pclink'));
+
+// PC Link is a separate page that covers its view. The view has no size while
+// another view is open, so its size also says when to hide the page.
+function placePcLink(): void {
+  const { x, y, width, height } = $('view-pclink').getBoundingClientRect();
+  api.placePcLink(width > 0 && height > 0 ? { x, y, width, height } : null);
+}
+new ResizeObserver(placePcLink).observe($('view-pclink'));
+placePcLink();
 
 $('btn-client-mode').addEventListener('click', async () => {
   showView('view-client');
@@ -222,6 +231,7 @@ $('btn-client-mode').addEventListener('click', async () => {
 // ─── Back navigation — does NOT stop the stream ───────────────────────────────
 $('btn-back-server').addEventListener('click', goHome);
 $('btn-back-broadcast').addEventListener('click', goHome);
+api.onPcLinkBack(goHome);
 
 $('btn-back-client').addEventListener('click', () => {
   api.stopDiscovery(); // stop UDP scan only; WebRTC connection stays alive

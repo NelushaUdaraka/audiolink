@@ -1,7 +1,9 @@
 import { BrowserWindow, Tray, Menu, nativeImage, app, desktopCapturer, session } from 'electron';
 import path from 'node:path';
-import { openPcLink } from './pclink/window';
 import { loadSettings } from './settings';
+
+export const WINDOW_MIN_WIDTH = 400;
+export const WINDOW_MIN_HEIGHT = 620;
 
 export let mainWindow: BrowserWindow | null = null;
 
@@ -12,17 +14,13 @@ export function setForceQuit(value: boolean): void {
   forceQuit = value;
 }
 
-export function isQuitting(): boolean {
-  return forceQuit;
-}
-
 function showMainWindow(): void {
   if (!mainWindow) createWindow();
   mainWindow?.show();
   mainWindow?.focus();
 }
 
-export function buildTray(): void {
+function buildTray(): void {
   if (tray) return;
   const icon = nativeImage
     .createFromPath(path.join(__dirname, '../../build/icon.png'))
@@ -32,7 +30,6 @@ export function buildTray(): void {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Show AudioLink', click: showMainWindow },
-      { label: 'Show PC Link', click: openPcLink },
       { type: 'separator' },
       { label: 'Quit AudioLink', click: () => app.quit() },
     ])
@@ -51,10 +48,10 @@ export function setMinimizeToTray(enabled: boolean): void {
 
 export function createWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 400,
-    height: 620,
-    minWidth: 400,
-    minHeight: 620,
+    width: WINDOW_MIN_WIDTH,
+    height: WINDOW_MIN_HEIGHT,
+    minWidth: WINDOW_MIN_WIDTH,
+    minHeight: WINDOW_MIN_HEIGHT,
     frame: false,
     titleBarStyle: 'hidden',
     backgroundColor: '#0a0a14',
@@ -86,7 +83,6 @@ export function createWindow(): void {
     }
   });
 
-  // PC Link can stay open after this window has closed.
   mainWindow.on('closed', () => { mainWindow = null; });
 
   if (process.env.ELECTRON_RENDERER_URL) {

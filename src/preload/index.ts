@@ -73,7 +73,10 @@ const electronAPI: ElectronAPI = {
   importSettings: () => ipcRenderer.invoke('import-settings'),
 
   // PC Link
-  openPcLink: () => ipcRenderer.invoke('open-pclink'),
+  placePcLink: (area) => ipcRenderer.send('place-pclink', area),
+  onPcLinkBack: (callback) => {
+    ipcRenderer.on('pclink-back', () => callback());
+  },
   onPcLinkConnected: (callback) => {
     ipcRenderer.on('pclink-connected', (_e, connected: boolean) => callback(connected));
   },

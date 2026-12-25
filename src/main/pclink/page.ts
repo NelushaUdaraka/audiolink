@@ -1,17 +1,19 @@
 import {
   app,
-  BrowserWindow,
   ipcMain,
   MessageChannelMain,
   powerMonitor,
+  screen,
   shell,
+  WebContentsView,
+  type BrowserWindow,
   type IpcMainEvent,
   type MessagePortMain,
+  type Rectangle,
 } from 'electron';
 import os from 'node:os';
 import path from 'node:path';
-import { loadSettings } from '../settings';
-import { buildTray, isQuitting, mainWindow } from '../window';
+import { mainWindow, WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH } from '../window';
 import { listAdapters } from './adapters';
 import { latency, pcChoices } from './messages';
 import { PcLinkService } from './service';
@@ -28,49 +30,40 @@ import {
 
 const VB_CABLE_PAGE = 'https://vb-audio.com/Cable/';
 
-let window: BrowserWindow | null = null;
+/** The layout of the page needs this much room. */
+const MIN_WIDTH = 646;
+
+let page: WebContentsView | null = null;
 let service: PcLinkService | null = null;
 let source: SourceCapture | null = null;
 let audioPort: MessagePortMain | null = null;
 let capturing: SourceChoice | null = null;
 let viewQueued = false;
+let shown = false;
+/** The window width to go back to when the user leaves the page. */
+let narrowWidth: number | null = null;
 
-export function openPcLink(): void {
-  if (window) {
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
-    return;
-  }
-  createPcLinkWindow();
-}
-
-/** Opens PC Link at start when the user turned on automatic connection. */
-export function openPcLinkIfAutomatic(): void {
-  const { autoConnect, lastPeerId } = loadPcLinkSettings();
-  if (autoConnect && lastPeerId !== '') openPcLink();
-}
-
-function createPcLinkWindow(): void {
-  const created = new BrowserWindow({
-    width: 646,
-    height: 468,
-    minWidth: 646,
-    minHeight: 468,
-    frame: false,
-    backgroundColor: '#1f1f1f',
-    title: 'PC Link',
-    icon: path.join(__dirname, '../../build/icon.png'),
+/**
+ * PC Link has its own page inside the main window. The audio runs in that page,
+ * so it stays loaded in the background while a link is active.
+ */
+function createPage(): void {
+  if (page || !mainWindow) return;
+  const created = new WebContentsView({
     webPreferences: {
       preload: path.join(__dirname, '../preload/pclink.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      // Audio must keep running while the window is hidden.
+      // Audio must keep running while the page is hidden.
       backgroundThrottling: false,
     },
   });
-  window = created;
+  page = created;
+  created.setBackgroundColor('#1f1f1f');
+  created.setVisible(false);
   created.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.contentView.addChildView(created);
+  mainWindow.once('closed', closePage);
 
   source = new SourceCapture(
     (chunk) => audioPort?.postMessage(chunk),
@@ -83,28 +76,88 @@ function createPcLinkWindow(): void {
     save: savePcLinkSettings,
     listAdapters,
     onChange: changed,
-    onSignal: (signal) => window?.webContents.send('pclink:signal', signal),
+    onSignal: (signal) => page?.webContents.send('pclink:signal', signal),
     onRefreshApps: () => void refreshApps(),
   });
   service.start();
 
-  created.on('close', (event) => {
-    if (isQuitting() || !service?.active || loadSettings().minimizeToTray === false) return;
-    event.preventDefault();
-    created.hide();
-    buildTray();
-  });
-  created.on('closed', () => {
-    closeAudioPort();
-    service?.stop();
-    service = null;
-    source = null;
-    window = null;
-    tellMainWindow(false);
-  });
+  if (process.env.ELECTRON_RENDERER_URL) {
+    void created.webContents.loadURL(`${process.env.ELECTRON_RENDERER_URL}/pclink.html`);
+  } else {
+    void created.webContents.loadFile(path.join(__dirname, '../renderer/pclink.html'));
+  }
+}
 
-  if (process.env.ELECTRON_RENDERER_URL) void created.loadURL(`${process.env.ELECTRON_RENDERER_URL}/pclink.html`);
-  else void created.loadFile(path.join(__dirname, '../renderer/pclink.html'));
+function closePage(): void {
+  if (!page) return;
+  const closing = page;
+  closeAudioPort();
+  service?.stop();
+  service = null;
+  source = null;
+  page = null;
+  mainWindow?.removeListener('closed', closePage);
+  mainWindow?.contentView.removeChildView(closing);
+  closing.webContents.close();
+  tellMainWindow(false);
+}
+
+/** Connects in the background at start when the user turned that on. */
+export function startPcLinkIfAutomatic(): void {
+  const { autoConnect, lastPeerId } = loadPcLinkSettings();
+  if (autoConnect && lastPeerId !== '') createPage();
+}
+
+/** Shows the page in the area that the main window keeps free for it. */
+function showPage(area: Rectangle): void {
+  createPage();
+  page?.setBounds(area);
+  if (shown) return;
+  shown = true;
+  widenWindow();
+  page?.setVisible(true);
+  page?.webContents.focus();
+}
+
+function hidePage(): void {
+  if (shown) {
+    shown = false;
+    page?.setVisible(false);
+    restoreWidth();
+  }
+  closeIfUnused();
+}
+
+/** Without a link, a hidden page would only make this PC visible to others. */
+function closeIfUnused(): void {
+  if (!shown && !service?.active) closePage();
+}
+
+function setWidth(win: BrowserWindow, width: number): void {
+  const bounds = win.getBounds();
+  const { workArea } = screen.getDisplayMatching(bounds);
+  const centered = bounds.x - Math.round((width - bounds.width) / 2);
+  const x = Math.max(workArea.x, Math.min(centered, workArea.x + workArea.width - width));
+  win.setBounds({ ...bounds, x, width });
+}
+
+function widenWindow(): void {
+  if (!mainWindow) return;
+  const { width } = mainWindow.getNormalBounds();
+  if (width < MIN_WIDTH && !mainWindow.isMaximized()) {
+    narrowWidth = width;
+    setWidth(mainWindow, MIN_WIDTH);
+  }
+  mainWindow.setMinimumSize(MIN_WIDTH, WINDOW_MIN_HEIGHT);
+}
+
+function restoreWidth(): void {
+  if (!mainWindow) return;
+  mainWindow.setMinimumSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
+  // Keep the size if the user changed it in the meantime.
+  const unchanged = !mainWindow.isMaximized() && mainWindow.getBounds().width === MIN_WIDTH;
+  if (narrowWidth !== null && unchanged) setWidth(mainWindow, narrowWidth);
+  narrowWidth = null;
 }
 
 function tellMainWindow(connected: boolean): void {
@@ -117,10 +170,11 @@ function changed(): void {
   viewQueued = true;
   setImmediate(() => {
     viewQueued = false;
-    if (!service || !window) return;
+    if (!service || !page) return;
     updateCapture();
-    window.webContents.send('pclink:view', service.view());
+    page.webContents.send('pclink:view', service.view());
     tellMainWindow(service.connected);
+    closeIfUnused();
   });
 }
 
@@ -151,12 +205,23 @@ async function refreshApps(): Promise<void> {
 }
 
 export function registerPcLinkIpc(): void {
-  ipcMain.handle('open-pclink', openPcLink);
+  // The main window sends the free area while it shows PC Link, and null otherwise.
+  ipcMain.on('place-pclink', (event, area: Rectangle | null) => {
+    if (event.sender !== mainWindow?.webContents) return;
+    if (!area) return hidePage();
+    const zoom = event.sender.getZoomFactor();
+    showPage({
+      x: Math.round(area.x * zoom),
+      y: Math.round(area.y * zoom),
+      width: Math.round(area.width * zoom),
+      height: Math.round(area.height * zoom),
+    });
+  });
   ipcMain.handle('pclink:get-view', () => service?.view());
 
   const on = <T extends unknown[]>(channel: string, handler: (pc: PcLinkService, ...args: T) => void): void => {
     ipcMain.on(`pclink:${channel}`, (event: IpcMainEvent, ...args) => {
-      if (service && event.sender === window?.webContents) handler(service, ...(args as T));
+      if (service && event.sender === page?.webContents) handler(service, ...(args as T));
     });
   };
   on('connect', (pc, id: string) => pc.connect(id));
@@ -180,13 +245,14 @@ export function registerPcLinkIpc(): void {
     const channel = new MessageChannelMain();
     audioPort = channel.port1;
     audioPort.start();
-    window?.webContents.postMessage(PCM_PORT_MESSAGE, null, [channel.port2]);
+    page?.webContents.postMessage(PCM_PORT_MESSAGE, null, [channel.port2]);
     changed();
   });
   on('open-vb-cable-page', () => void shell.openExternal(VB_CABLE_PAGE));
-  on('minimize', () => window?.minimize());
-  on('maximize', () => (window?.isMaximized() ? window.unmaximize() : window?.maximize()));
-  on('close', () => window?.close());
+  on('back', () => {
+    mainWindow?.webContents.focus();
+    mainWindow?.webContents.send('pclink-back');
+  });
 
   void app.whenReady().then(() => {
     powerMonitor.on('suspend', () => service?.suspend());
