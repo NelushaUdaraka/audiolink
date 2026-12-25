@@ -1,4 +1,5 @@
-import { api, $, showToast, setStatus, syncSliderFill } from './utils';
+import { api, $, showToast, setHero, syncSliderFill, createDeviceRow } from './utils';
+import type { DiscoveredServer } from '../types';
 
 let clientWebSocket: WebSocket | null = null;
 let clientPeerConnection: RTCPeerConnection | null = null;
@@ -12,76 +13,105 @@ const LATENCY_HISTORY_MAX = 60;
 const latencyHistory: number[] = [];
 let connectionStartTime: number | null = null;
 let lastBytesReceived = 0;
-let isClientConnected = false;
 let clientStateCallback: (() => void) | null = null;
 
+// ─── State ────────────────────────────────────────────────────────────────────
+type Phase = 'idle' | 'connecting' | 'receiving' | 'interrupted' | 'error';
+
+interface Target {
+  ip: string;
+  port: string;
+  name?: string;  // known only for servers found on the network
+}
+
+let phase: Phase = 'idle';
+let target: Target | null = null;
+let failure = { title: '', detail: '' };
+let scanning = false;
+
+const addressOf = (t: Target): string => `${t.ip}:${t.port}`;
+const nameOf = (t: Target): string => t.name ?? addressOf(t);
+const hasSession = (): boolean => phase === 'receiving' || phase === 'interrupted';
+
+function setPhase(next: Phase): void {
+  phase = next;
+  showClientState();
+  renderServers();
+  clientStateCallback?.();
+}
+
+function showClientState(): void {
+  const where = target ? (target.name ? `${target.name} · ${addressOf(target)}` : addressOf(target)) : '';
+  if (phase === 'connecting') setHero('client', 'wait', 'Connecting', `To ${where}`);
+  else if (phase === 'interrupted') setHero('client', 'wait', 'Connection interrupted', `Waiting for ${where}`);
+  else if (phase === 'error') setHero('client', 'error', failure.title, failure.detail);
+  else if (phase === 'receiving') setHero('client', isMuted ? 'wait' : 'live', isMuted ? 'Muted' : 'Receiving audio', `From ${where}`);
+  else if (servers.size > 0) setHero('client', '', 'Not connected', 'Choose a server to listen to');
+  else if (scanning) setHero('client', '', 'Not connected', 'Looking for servers on your network');
+  else setHero('client', '', 'Not connected', 'No servers found on your network');
+
+  $('client-find').hidden = hasSession();
+  $('client-session').hidden = !hasSession();
+  $('btn-retry').hidden = phase !== 'error';
+  $('btn-disconnect').hidden = phase !== 'connecting' && !hasSession();
+  $('btn-disconnect').textContent = phase === 'connecting' ? 'Cancel' : 'Disconnect';
+  $<HTMLButtonElement>('btn-connect').disabled = phase === 'connecting';
+}
+
 // ─── Discovery ────────────────────────────────────────────────────────────────
-const discoveredServersList = $<HTMLDivElement>('discovered-servers-list');
-const knownServers = new Set<string>();
+const servers = new Map<string, DiscoveredServer>();
 let discoveryTimeout: ReturnType<typeof setTimeout> | null = null;
 const DISCOVERY_TIMEOUT_MS = 10000;
 
+function renderServers(): void {
+  $('discovered-servers-list').replaceChildren(...[...servers].map(([address, server]) => {
+    const connecting = phase === 'connecting' && target !== null && addressOf(target) === address;
+    return createDeviceRow('server', server.name, address, [{
+      label: connecting ? 'Connecting' : 'Connect',
+      style: 'btn--sm btn--accent',
+      disabled: phase === 'connecting',
+      run: () => {
+        $<HTMLInputElement>('server-ip-input').value = server.ip;
+        $<HTMLInputElement>('server-port-input').value = String(server.port);
+        connectClient({ ip: server.ip, port: String(server.port), name: server.name });
+      },
+    }]);
+  }));
+  $('scanning').hidden = !scanning;
+  $('btn-rescan').hidden = scanning;
+  $('discovery-empty').hidden = servers.size > 0;
+  $('discovery-empty-title').textContent = scanning ? 'Searching your network' : 'No servers found';
+  $('discovery-empty-text').textContent = scanning
+    ? 'Servers appear here as soon as they start streaming.'
+    : 'Start Server or Broadcast on the other PC. If it is already running, a firewall may be blocking the search, so enter its address below.';
+}
+
 export function startDiscoverySession(): void {
-  knownServers.clear();
-  discoveredServersList.innerHTML = '<div class="empty-state">Searching local network...</div>';
-
-  const scannerDot = document.getElementById('scanner-dot') as HTMLElement | null;
-  if (scannerDot) scannerDot.style.display = 'block';
-
+  servers.clear();
+  scanning = true;
   api.startDiscovery();
-
   if (discoveryTimeout) clearTimeout(discoveryTimeout);
-  discoveryTimeout = setTimeout(() => {
-    api.stopDiscovery();
-    if (knownServers.size === 0) {
-      discoveredServersList.innerHTML = '<div class="empty-state">No servers found on local network.</div>';
-    }
-    if (scannerDot) scannerDot.style.display = 'none';
+  discoveryTimeout = setTimeout(stopDiscoverySession, DISCOVERY_TIMEOUT_MS);
+  showClientState();
+  renderServers();
+}
 
-    if (!discoveredServersList.querySelector('.rescan-btn')) {
-      const rescanBtn = document.createElement('button');
-      rescanBtn.className = 'rescan-btn';
-      rescanBtn.textContent = 'Scan Again';
-      rescanBtn.onclick = startDiscoverySession;
-      discoveredServersList.appendChild(rescanBtn);
-    }
-  }, DISCOVERY_TIMEOUT_MS);
+/** Stops only the search. The connection stays alive. */
+export function stopDiscoverySession(): void {
+  if (discoveryTimeout) { clearTimeout(discoveryTimeout); discoveryTimeout = null; }
+  if (!scanning) return;
+  scanning = false;
+  api.stopDiscovery();
+  showClientState();
+  renderServers();
 }
 
 api.onServerDiscovered((server) => {
-  const serverId = `${server.ip}:${server.port}`;
-  if (knownServers.has(serverId)) return;
-  knownServers.add(serverId);
-
-  const emptyState = discoveredServersList.querySelector('.empty-state');
-  if (emptyState) emptyState.remove();
-
-  const btn = document.createElement('button');
-  btn.className = 'discovered-server-item';
-  btn.innerHTML = `
-    <div class="server-item-icon">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-        <rect x="2" y="6" width="20" height="12" rx="2" stroke="currentColor" stroke-width="1.5"/>
-        <circle cx="6" cy="12" r="1.5" fill="currentColor"/>
-        <circle cx="10" cy="12" r="1.5" fill="currentColor"/>
-        <circle cx="14" cy="12" r="1.5" fill="currentColor"/>
-      </svg>
-    </div>
-    <div class="server-item-info">
-      <div class="server-item-name"></div>
-      <div class="server-item-ip"></div>
-    </div>
-    <div class="server-item-action">Connect</div>
-  `;
-  // These come from the network, so never treat them as HTML.
-  btn.querySelector('.server-item-name')!.textContent = server.name;
-  btn.querySelector('.server-item-ip')!.textContent = serverId;
-  btn.addEventListener('click', () => {
-    $<HTMLInputElement>('server-ip-input').value = server.ip;
-    $<HTMLInputElement>('server-port-input').value = String(server.port);
-    connectClient();
-  });
-  discoveredServersList.appendChild(btn);
+  const address = `${server.ip}:${server.port}`;
+  if (servers.has(address)) return;
+  servers.set(address, server);
+  showClientState();
+  renderServers();
 });
 
 // ─── Level meter ─────────────────────────────────────────────────────────────
@@ -172,10 +202,9 @@ async function setupPeerConnection(offerSdp: string): Promise<void> {
     audioEl.srcObject = event.streams[0];
     audioEl.volume = 0;
     setupLevelMeter(event.streams[0]);
-    setStatus('client-status-badge', 'streaming', 'Receiving Audio');
-    showToast('Receiving audio', 'success');
     connectionStartTime = Date.now();
     lastBytesReceived = 0;
+    setPhase('receiving');
 
     // Hint the browser to keep the jitter buffer as tight as possible.
     // playoutDelayHint=0 tells Chrome to target minimal playout delay.
@@ -192,8 +221,9 @@ async function setupPeerConnection(offerSdp: string): Promise<void> {
 
   clientPeerConnection.onconnectionstatechange = () => {
     const state = clientPeerConnection?.connectionState;
-    if (state === 'disconnected' || state === 'failed')
-      setStatus('client-status-badge', 'error', 'Disconnected');
+    if (state === 'failed') failClient('Disconnected', `The connection to ${nameOf(target!)} was lost`);
+    else if (state === 'disconnected' && phase === 'receiving') setPhase('interrupted');
+    else if (state === 'connected' && phase === 'interrupted') setPhase('receiving');
   };
 
   await clientPeerConnection.setRemoteDescription(
@@ -246,20 +276,16 @@ async function setupPeerConnection(offerSdp: string): Promise<void> {
         }
       });
 
-      // Latency badge + history
+      // Latency + history
       const totalLatency = Math.round(rtt + jitter);
-      const badge = $<HTMLButtonElement>('latency-badge');
-      const text = $<HTMLSpanElement>('latency-text');
       if (totalLatency > 0) {
-        badge.style.display = 'inline-flex';
+        const text = $('latency-text');
         text.textContent = `${totalLatency} ms`;
-        badge.classList.remove('latency-badge--warn', 'latency-badge--danger');
-        if (totalLatency >= 150) badge.classList.add('latency-badge--danger');
-        else if (totalLatency >= 80) badge.classList.add('latency-badge--warn');
+        text.dataset.level = totalLatency >= 150 ? 'poor' : totalLatency >= 80 ? 'fair' : 'good';
 
         latencyHistory.push(totalLatency);
         if (latencyHistory.length > LATENCY_HISTORY_MAX) latencyHistory.shift();
-        if ($<HTMLDivElement>('latency-chart-overlay').style.display !== 'none') renderLatencyChart();
+        renderLatencyChart();
       }
 
       // Uptime
@@ -278,38 +304,53 @@ async function setupPeerConnection(offerSdp: string): Promise<void> {
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
-export function getIsClientConnected(): boolean { return isClientConnected; }
+/** True from the first audio until the connection ends. */
+export function getIsClientConnected(): boolean { return hasSession(); }
+export function getIsClientBusy(): boolean { return phase === 'connecting' || hasSession(); }
+export function getIsClientMuted(): boolean { return isMuted; }
 export function setClientStateCallback(cb: () => void): void { clientStateCallback = cb; }
 
-export function connectClient(): void {
-  const ip = $<HTMLInputElement>('server-ip-input').value.trim();
-  const port = $<HTMLInputElement>('server-port-input').value.trim() || '8765';
+/** What to tell the user when the server ends the connection. The reasons are set in signaling.ts. */
+function describeClose(reason: string, wasReceiving: boolean): { title: string; detail: string } {
+  const name = nameOf(target!);
+  if (reason === 'You are banned from this server') return { title: 'Could not connect', detail: `This PC is banned from ${name}` };
+  if (reason === 'Server is at capacity') return { title: 'Could not connect', detail: `${name} has no free places` };
+  if (wasReceiving) return { title: 'Disconnected', detail: `${name} ended the connection` };
+  return { title: 'Could not connect', detail: `${name} ended the connection` };
+}
 
-  if (!ip) { showToast('Enter the server IP first', 'error'); return; }
+export function connectClient(to: Target): void {
+  cleanupClient();
+  target = to;
+  setPhase('connecting');
 
-  setStatus('client-status-badge', 'waiting', 'Connecting...');
-  clientWebSocket = new WebSocket(`ws://${ip}:${port}`);
+  let socket: WebSocket;
+  try {
+    socket = new WebSocket(`ws://${to.ip}:${to.port}`);
+  } catch {
+    failClient('Could not connect', `${addressOf(to)} is not a valid address`);
+    return;
+  }
+  clientWebSocket = socket;
 
-  clientWebSocket.onopen = async () => {
-    isClientConnected = true;
-    clientStateCallback?.();
-    setStatus('client-status-badge', 'connected', 'Connected');
-    showToast('Connected', 'success');
-    $<HTMLButtonElement>('btn-connect').style.display = 'none';
-    $<HTMLButtonElement>('btn-disconnect').style.display = 'flex';
-    await api.saveSettings({ lastIp: ip, lastPort: parseInt(port, 10) });
+  // Events of a connection that was cancelled or replaced must not change the screen
+  const isCurrent = (): boolean => clientWebSocket === socket;
+
+  socket.onopen = () => {
+    if (isCurrent()) api.saveSettings({ lastIp: to.ip, lastPort: parseInt(to.port, 10) });
   };
 
-  clientWebSocket.onmessage = async (event) => {
+  socket.onmessage = async (event) => {
+    if (!isCurrent()) return;
     try {
       const message = JSON.parse(event.data as string);
       if (message.type === 'auth-challenge') {
-        $<HTMLDivElement>('pin-modal-overlay').style.display = 'flex';
+        $('pin-modal-title').textContent = `Enter the PIN for ${nameOf(to)}`;
         $<HTMLInputElement>('pin-input').value = '';
+        $('pin-modal-overlay').hidden = false;
         $<HTMLInputElement>('pin-input').focus();
       } else if (message.type === 'auth-error') {
-        showToast('Incorrect PIN — access denied', 'error');
-        cleanupClient();
+        failClient('Incorrect PIN', `${nameOf(to)} refused the connection`);
       } else if (message.type === 'offer') {
         await setupPeerConnection(message.sdp);
       } else if (message.type === 'ice-candidate' && clientPeerConnection) {
@@ -320,59 +361,60 @@ export function connectClient(): void {
     }
   };
 
-  clientWebSocket.onclose = () => {
-    if (isClientConnected) showToast('Disconnected from server', 'error');
-    cleanupClient();
+  socket.onclose = (event) => {
+    if (!isCurrent()) return;
+    const { title, detail } = describeClose(event.reason, hasSession());
+    failClient(title, detail);
   };
 
-  clientWebSocket.onerror = () => {
-    showToast('Connection failed — check IP and port', 'error');
-    cleanupClient();
+  // Only a connection that was never opened gives an error here
+  socket.onerror = () => {
+    if (isCurrent()) failClient('Could not connect', `No answer from ${addressOf(to)}`);
   };
 }
 
 export function disconnectClient(): void {
-  clientWebSocket?.close();
   cleanupClient();
+  setPhase('idle');
+}
+
+function failClient(title: string, detail: string): void {
+  failure = { title, detail };
+  cleanupClient();
+  setPhase('error');
 }
 
 function cleanupClient(): void {
-  isClientConnected = false;
-  clientStateCallback?.();
-
   if (statsInterval) { clearInterval(statsInterval); statsInterval = null; }
   clientPeerConnection?.close();
   clientPeerConnection = null;
+  const socket = clientWebSocket;
   clientWebSocket = null;
+  socket?.close();
 
   if (clientAudioContext) { clientAudioContext.close(); clientAudioContext = null; }
   if (clientAnimFrame !== null) cancelAnimationFrame(clientAnimFrame);
 
-  const audioEl = document.getElementById('audio-output') as HTMLAudioElement | null;
-  if (audioEl) audioEl.srcObject = null;
+  $<HTMLAudioElement>('audio-output').srcObject = null;
 
-  $<HTMLButtonElement>('btn-connect').style.display = 'flex';
-  $<HTMLButtonElement>('btn-disconnect').style.display = 'none';
   $<HTMLDivElement>('client-level-bar').style.width = '0%';
-  const latencyBadge = document.getElementById('latency-badge');
-  if (latencyBadge) latencyBadge.style.display = 'none';
   connectionStartTime = null;
   lastBytesReceived = 0;
   latencyHistory.length = 0;
-  $<HTMLDivElement>('latency-chart-overlay').style.display = 'none';
-  $<HTMLSpanElement>('bandwidth-text').textContent = '0 kbps';
-  $<HTMLSpanElement>('uptime-text').textContent = '00:00';
-  $<HTMLSpanElement>('packet-loss-text').textContent = '0.0%';
-  $<HTMLDivElement>('pin-modal-overlay').style.display = 'none';
-  $<HTMLInputElement>('pin-input').value = '';
-  setStatus('client-status-badge', 'idle', 'Disconnected');
+  $('latency-text').textContent = '—';
+  delete $('latency-text').dataset.level;
+  $('latency-summary').textContent = '';
+  $('bandwidth-text').textContent = '0 kbps';
+  $('uptime-text').textContent = '00:00';
+  $('packet-loss-text').textContent = '0.0%';
+  $('pin-modal-overlay').hidden = true;
 }
 
 // ─── Latency chart ────────────────────────────────────────────────────────────
 function renderLatencyChart(): void {
   const canvas = $<HTMLCanvasElement>('latency-canvas');
   const ctx = canvas.getContext('2d');
-  if (!ctx || latencyHistory.length < 2) return;
+  if (!ctx || canvas.offsetWidth === 0) return;
 
   const dpr = window.devicePixelRatio || 1;
   const W = canvas.offsetWidth;
@@ -382,13 +424,13 @@ function renderLatencyChart(): void {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, W, H);
 
-  const PAD = { top: 8, right: 14, bottom: 22, left: 44 };
+  const PAD = { top: 6, right: 5, bottom: 24, left: 30 };
   const chartW = W - PAD.left - PAD.right;
   const chartH = H - PAD.top  - PAD.bottom;
 
   // Scale: round max up to nearest nice value
-  const rawMax = Math.max(...latencyHistory);
-  const niceMax = Math.ceil(Math.max(rawMax, 40) / 20) * 20;
+  const rawMax = Math.max(0, ...latencyHistory);
+  const niceMax = Math.ceil(Math.max(rawMax, 60) / 60) * 60;
   const range = niceMax;
 
   // Colors come from the theme tokens so the chart always matches the UI
@@ -398,30 +440,22 @@ function renderLatencyChart(): void {
   const gridCol  = token('--chart-grid', 'rgba(255,255,255,0.07)');
   const labelCol = token('--chart-label', '#8690a6');
 
-  // Chart background
-  ctx.fillStyle = token('--chart-bg', 'rgba(0,0,0,0.18)');
-  ctx.beginPath();
-  ctx.roundRect(PAD.left, PAD.top, chartW, chartH, 6);
-  ctx.fill();
-
-  // Grid lines + Y labels (5 lines: 0, 25%, 50%, 75%, 100%)
-  ctx.font = '500 10.5px Inter, "Segoe UI", system-ui, sans-serif';
+  // Grid lines + Y labels (0, a third, two thirds and the top)
+  ctx.font = '400 11px Inter, "Segoe UI", system-ui, sans-serif';
   ctx.textAlign    = 'right';
   ctx.textBaseline = 'middle';
-  const gridCount = 4;
+  const gridCount = 3;
   for (let i = 0; i <= gridCount; i++) {
     const val = (niceMax * i) / gridCount;
     const y   = PAD.top + chartH - (chartH * i) / gridCount;
     ctx.strokeStyle = gridCol;
     ctx.lineWidth   = 1;
-    ctx.setLineDash(i === 0 ? [] : [3, 4]);
     ctx.beginPath();
     ctx.moveTo(PAD.left, y);
-    ctx.lineTo(PAD.left + chartW, y);
+    ctx.lineTo(W, y);
     ctx.stroke();
-    ctx.setLineDash([]);
     ctx.fillStyle = labelCol;
-    ctx.fillText(i === gridCount ? `${Math.round(val)} ms` : `${Math.round(val)}`, PAD.left - 8, y);
+    ctx.fillText(String(Math.round(val)), PAD.left - 8, y);
   }
 
   // Newest sample is pinned to the right edge ("now"); history scrolls left
@@ -429,14 +463,15 @@ function renderLatencyChart(): void {
     PAD.left + ((i + LATENCY_HISTORY_MAX - latencyHistory.length) / (LATENCY_HISTORY_MAX - 1)) * chartW;
   const yOf = (v: number) => PAD.top  + chartH - (v / range) * chartH;
 
-  // X-axis labels: fixed ticks every 10 s
+  // X-axis labels
   ctx.textBaseline = 'top';
-  for (let age = 0; age < LATENCY_HISTORY_MAX; age += 10) {
-    const x = PAD.left + ((LATENCY_HISTORY_MAX - 1 - age) / (LATENCY_HISTORY_MAX - 1)) * chartW;
-    ctx.textAlign = age === 0 ? 'right' : 'center';
-    ctx.fillStyle = labelCol;
-    ctx.fillText(age === 0 ? 'now' : `-${age}s`, age === 0 ? x + 4 : x, PAD.top + chartH + 6);
+  for (const age of [60, 40, 20, 0]) {
+    ctx.textAlign = age === 60 ? 'left' : age === 0 ? 'right' : 'center';
+    const label = age === 0 ? 'now' : age === 60 ? '60 s ago' : `${age} s`;
+    ctx.fillText(label, PAD.left + (1 - age / 60) * chartW, PAD.top + chartH + 9);
   }
+
+  if (latencyHistory.length === 0) return;
 
   // Clip drawing to chart area
   ctx.save();
@@ -487,25 +522,17 @@ function renderLatencyChart(): void {
   ctx.strokeStyle = token('--surface', '#1b1b30');
   ctx.stroke();
 
-  // Stats pills
   const avg = Math.round(latencyHistory.reduce((a, b) => a + b, 0) / latencyHistory.length);
-  const peak = Math.max(...latencyHistory);
-  const current = latencyHistory[latencyHistory.length - 1];
-  $('lc-current').textContent = `${current} ms`;
-  $('lc-avg').textContent     = `avg ${avg} ms`;
-  $('lc-max').textContent     = `max ${peak} ms`;
+  $('latency-summary').textContent = `avg ${avg} ms, max ${rawMax} ms`;
 }
 
-function openLatencyChart(): void {
-  if (latencyHistory.length === 0) return;
-  const overlay = $<HTMLDivElement>('latency-chart-overlay');
-  overlay.style.display = 'flex';
-  // Allow layout to settle before drawing
-  requestAnimationFrame(() => renderLatencyChart());
-}
+// Redraws when the window changes size and when the session appears
+new ResizeObserver(renderLatencyChart).observe($('latency-canvas'));
+// The colors come from the theme
+new MutationObserver(renderLatencyChart).observe(document.body, { attributeFilter: ['class'] });
 
-function closeLatencyChart(): void {
-  $<HTMLDivElement>('latency-chart-overlay').style.display = 'none';
+function showVolume(): void {
+  $('volume-value').textContent = isMuted ? 'Muted' : `${$<HTMLInputElement>('volume-slider').value}%`;
 }
 
 // ─── Mute ─────────────────────────────────────────────────────────────────────
@@ -514,11 +541,10 @@ function applyMuteState(muted: boolean): void {
   if (clientGainNode) {
     clientGainNode.gain.value = muted ? 0 : parseInt($<HTMLInputElement>('volume-slider').value, 10) / 100;
   }
-  const muteBtn = $('btn-mute');
-  muteBtn.classList.toggle('btn-icon-sm--muted', muted);
-  muteBtn.setAttribute('aria-pressed', String(muted));
-  ($('icon-unmuted') as HTMLElement).style.display = muted ? 'none' : '';
-  ($('icon-muted') as HTMLElement).style.display = muted ? '' : 'none';
+  $('btn-mute').setAttribute('aria-pressed', String(muted));
+  showVolume();
+  showClientState();
+  clientStateCallback?.();
 }
 
 export function toggleMute(): void {
@@ -530,20 +556,19 @@ export function adjustVolume(delta: number): void {
   const next = Math.max(0, Math.min(300, parseInt(slider.value, 10) + delta));
   slider.value = String(next);
   syncSliderFill(slider);
-  $<HTMLSpanElement>('volume-value').textContent = `${next}%`;
   if (isMuted) applyMuteState(false);
+  else showVolume();
   if (clientGainNode) clientGainNode.gain.value = next / 100;
   api.saveSettings({ volume: next });
 }
 
 // ─── Event listeners (registered once at module load) ─────────────────────────
 const volumeSlider = $<HTMLInputElement>('volume-slider');
-const volumeValue = $<HTMLSpanElement>('volume-value');
 
 volumeSlider.addEventListener('input', () => {
   const val = parseInt(volumeSlider.value, 10);
-  volumeValue.textContent = `${val}%`;
   if (isMuted) applyMuteState(false);  // dragging slider auto-unmutes
+  else showVolume();
   if (clientGainNode) clientGainNode.gain.value = val / 100;
 });
 
@@ -553,7 +578,19 @@ volumeSlider.addEventListener('change', () => {
 
 $('btn-mute').addEventListener('click', toggleMute);
 
-$('btn-connect').addEventListener('click', connectClient);
+$('manual-connect').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const ip = $<HTMLInputElement>('server-ip-input').value.trim();
+  if (!ip) {
+    showToast('Enter the server address first', 'error');
+    $('server-ip-input').focus();
+    return;
+  }
+  const port = $<HTMLInputElement>('server-port-input').value.trim() || '8765';
+  connectClient({ ip, port, name: servers.get(`${ip}:${port}`)?.name });
+});
+$('btn-retry').addEventListener('click', () => { if (target) connectClient(target); });
+$('btn-rescan').addEventListener('click', startDiscoverySession);
 $('btn-disconnect').addEventListener('click', disconnectClient);
 
 $('output-device-select').addEventListener('change', () => {
@@ -568,63 +605,21 @@ $('output-device-select').addEventListener('change', () => {
 
 $('btn-refresh-output-devices').addEventListener('click', refreshOutputDevices);
 
-export function applyClientTab(tab: 'auto' | 'manual'): void {
-  const isAuto = tab === 'auto';
-  $('tab-auto-connect').classList.toggle('tab-btn--active', isAuto);
-  $('tab-manual-connect').classList.toggle('tab-btn--active', !isAuto);
-  $('tab-auto-connect').setAttribute('aria-pressed', String(isAuto));
-  $('tab-manual-connect').setAttribute('aria-pressed', String(!isAuto));
-  $('discovered-servers-card').style.display = isAuto ? 'block' : 'none';
-  $('manual-connect-card').style.display     = isAuto ? 'none'  : 'block';
-  const title = document.getElementById('connection-card-title');
-  if (title) title.textContent = isAuto ? 'Available Servers' : 'Connect to Server';
-  const dot = document.getElementById('scanner-dot');
-  if (dot) dot.style.display = isAuto ? 'block' : 'none';
-}
-
-$('tab-auto-connect').addEventListener('click', () => {
-  applyClientTab('auto');
-  api.saveSettings({ clientTab: 'auto' });
-});
-
-$('tab-manual-connect').addEventListener('click', () => {
-  applyClientTab('manual');
-  api.saveSettings({ clientTab: 'manual' });
-});
-
-const submitPin = (): void => {
+$('pin-modal').addEventListener('submit', (e) => {
+  e.preventDefault();
   const pin = $<HTMLInputElement>('pin-input').value.trim();
   if (!pin) return;
-  $<HTMLDivElement>('pin-modal-overlay').style.display = 'none';
+  $('pin-modal-overlay').hidden = true;
   if (clientWebSocket?.readyState === WebSocket.OPEN) {
     clientWebSocket.send(JSON.stringify({ type: 'auth-response', pin }));
   }
-};
-
-$('btn-submit-pin').addEventListener('click', submitPin);
-$<HTMLInputElement>('pin-input').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') submitPin();
 });
 
 // Escape route out of the PIN prompt: abandon this connection attempt
 $('btn-cancel-pin').addEventListener('click', disconnectClient);
 
-$('latency-badge').addEventListener('click', openLatencyChart);
-$('btn-close-latency-chart').addEventListener('click', closeLatencyChart);
-$('latency-chart-overlay').addEventListener('click', (e) => {
-  if (e.target === e.currentTarget) closeLatencyChart();
-});
-
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  if ($<HTMLDivElement>('pin-modal-overlay').style.display !== 'none') disconnectClient();
-  else if ($<HTMLDivElement>('latency-chart-overlay').style.display !== 'none') closeLatencyChart();
-});
-
-window.addEventListener('resize', () => {
-  if ($<HTMLDivElement>('latency-chart-overlay').style.display !== 'none') {
-    requestAnimationFrame(() => renderLatencyChart());
-  }
+  if (e.key === 'Escape' && !$('pin-modal-overlay').hidden) disconnectClient();
 });
 
 // ─── Init: restore persisted settings ────────────────────────────────────────
@@ -633,7 +628,7 @@ window.addEventListener('resize', () => {
 
   if (settings.volume !== undefined) {
     volumeSlider.value = String(settings.volume);
-    volumeValue.textContent = `${settings.volume}%`;
+    showVolume();
     syncSliderFill(volumeSlider);
   }
 
