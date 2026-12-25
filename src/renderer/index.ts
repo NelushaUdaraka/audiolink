@@ -118,6 +118,8 @@ $<HTMLInputElement>('auto-update-toggle').addEventListener('change', async (e) =
 });
 
 // ─── Home indicators ──────────────────────────────────────────────────────────
+let isPcLinkConnected = false;
+
 function updateHomeIndicators(): void {
   const show = (id: string, visible: boolean) => {
     const el = document.getElementById(id);
@@ -126,16 +128,21 @@ function updateHomeIndicators(): void {
   show('server-mode-badge', getIsServerRunning());
   show('broadcast-mode-badge', getIsBroadcastRunning());
   show('client-mode-badge', getIsClientConnected());
+  show('pclink-mode-badge', isPcLinkConnected);
   // Drives the home logo animation: it only moves while audio is live
   document.body.classList.toggle(
     'is-live',
-    getIsServerRunning() || getIsBroadcastRunning() || getIsClientConnected()
+    getIsServerRunning() || getIsBroadcastRunning() || getIsClientConnected() || isPcLinkConnected
   );
 }
 
 setServerStateCallback(updateHomeIndicators);
 setBroadcastStateCallback(updateHomeIndicators);
 setClientStateCallback(updateHomeIndicators);
+api.onPcLinkConnected((connected) => {
+  isPcLinkConnected = connected;
+  updateHomeIndicators();
+});
 
 // ─── Blacklist management ─────────────────────────────────────────────────────
 function renderBlacklist(entries: BlacklistEntry[]): void {
@@ -196,6 +203,8 @@ $('btn-broadcast-mode').addEventListener('click', () => {
   if (!getIsBroadcastRunning()) initBroadcast();
 });
 
+$('btn-pclink').addEventListener('click', () => api.openPcLink());
+
 $('btn-client-mode').addEventListener('click', async () => {
   showView('view-client');
   if (!getIsClientConnected()) {
@@ -228,9 +237,9 @@ function showUpdateBar(text: string, showInstallBtn = false): void {
 
 api.onUpdateChecking(() => console.log('[updater] checking for updates'));
 api.onUpdateNotAvailable(() => { console.log('[updater] up to date'); document.body.classList.remove('has-update'); });
-api.onUpdateAvailable((version) => showUpdateBar(`Downloading update v${version}...`));
-api.onUpdateProgress((percent) => { $('update-text').textContent = `Downloading update... ${percent}%`; });
-api.onUpdateDownloaded((version) => showUpdateBar(`v${version} ready — restart to install`, true));
+api.onUpdateAvailable((version) => showUpdateBar(`Version ${version} is available`, true));
+api.onUpdateProgress((percent) => showUpdateBar(`Downloading update... ${percent}%`));
+api.onUpdateDownloaded((version) => showUpdateBar(`Installing version ${version}...`));
 api.onUpdateError(() => {
   document.body.classList.remove('has-update');
 });

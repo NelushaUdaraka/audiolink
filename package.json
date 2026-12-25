@@ -1,7 +1,7 @@
 {
   "name": "audiolink",
   "productName": "AudioLink",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Low-latency audio streaming over your local network",
   "repository": "https://github.com/NelushaUdaraka/audiolink.git",
   "main": "out/main/main.js",
@@ -12,10 +12,12 @@
     "build": "electron-vite build",
     "clean": "node -e \"const fs=require('fs');if(fs.existsSync('dist'))fs.rmSync('dist',{recursive:true,force:true});console.log('dist cleaned')\"",
     "kill-app": "node -e \"require('child_process').execSync('taskkill /F /IM AudioLink.exe 2>nul || exit 0', {shell:'cmd.exe'})\"",
-    "make": "npm run kill-app && npm run clean && node scripts/build-icon.mjs && electron-vite build && node scripts/build-with-retry.mjs --publish never",
-    "publish-update": "npm run kill-app && npm run clean && node scripts/build-icon.mjs && electron-vite build && node scripts/build-with-retry.mjs --publish always",
-    "release": "electron-vite build && electron-builder build --win --publish always",
-    "typecheck": "tsc --noEmit"
+    "make": "npm run kill-app && npm run clean && npm run build:helper && node scripts/build-icon.mjs && electron-vite build && node scripts/build-with-retry.mjs --publish never",
+    "publish-update": "npm run kill-app && npm run clean && npm run build:helper && node scripts/build-icon.mjs && electron-vite build && node scripts/build-with-retry.mjs --publish always",
+    "release": "npm run build:helper && electron-vite build && electron-builder build --win --publish always",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "build:helper": "node scripts/build-capture-helper.mjs"
   },
   "build": {
     "appId": "com.audiolink.app",
@@ -31,7 +33,13 @@
       "build/icon.ico",
       "build/icon.png"
     ],
-    "extraResources": [],
+    "extraResources": [
+      {
+        "from": "native/capture-helper/bin",
+        "to": "capture-helper",
+        "filter": ["capture-helper.exe"]
+      }
+    ],
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico"
@@ -40,6 +48,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh",
       "createDesktopShortcut": true
     },
     "electronLanguages": [

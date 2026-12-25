@@ -68,11 +68,14 @@ api.onServerDiscovered((server) => {
       </svg>
     </div>
     <div class="server-item-info">
-      <div class="server-item-name">${server.name}</div>
-      <div class="server-item-ip">${server.ip}:${server.port}</div>
+      <div class="server-item-name"></div>
+      <div class="server-item-ip"></div>
     </div>
     <div class="server-item-action">Connect</div>
   `;
+  // These come from the network, so never treat them as HTML.
+  btn.querySelector('.server-item-name')!.textContent = server.name;
+  btn.querySelector('.server-item-ip')!.textContent = serverId;
   btn.addEventListener('click', () => {
     $<HTMLInputElement>('server-ip-input').value = server.ip;
     $<HTMLInputElement>('server-port-input').value = String(server.port);

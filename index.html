@@ -57,7 +57,7 @@
         <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <span id="update-text">Checking for updates...</span>
-      <button id="btn-install-update" style="display:none;">Restart &amp; Install</button>
+      <button id="btn-install-update" style="display:none;">Update</button>
     </div>
 
     <!-- Main app container -->
@@ -141,6 +141,24 @@
               <span class="mode-row-desc">Play audio from another device</span>
             </span>
             <span class="mode-row-badge" id="client-mode-badge" style="display:none;">
+              <span class="mode-row-badge-dot" aria-hidden="true"></span>Live
+            </span>
+            <svg class="mode-row-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M9 18l6-6-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+
+          <button id="btn-pclink" class="mode-row">
+            <span class="mode-row-icon mode-row-icon--pclink" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <span class="mode-row-text">
+              <span class="mode-row-title">PC Link</span>
+              <span class="mode-row-desc">Link a gaming PC and a streaming PC</span>
+            </span>
+            <span class="mode-row-badge" id="pclink-mode-badge" style="display:none;">
               <span class="mode-row-badge-dot" aria-hidden="true"></span>Live
             </span>
             <svg class="mode-row-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -291,7 +309,7 @@
             <div class="card-body">
               <label class="setting-row-info" for="auto-update-toggle">
                 <span class="setting-row-label">Automatic updates</span>
-                <span class="setting-row-desc">Download and install new releases</span>
+                <span class="setting-row-desc">Ask to install new releases</span>
               </label>
               <label class="toggle">
                 <input type="checkbox" id="auto-update-toggle" checked />

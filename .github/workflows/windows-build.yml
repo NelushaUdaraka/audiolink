@@ -1,0 +1,71 @@
+name: Windows build
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'native/**'
+      - 'test/**'
+      - 'scripts/**'
+      - '*.html'
+      - 'build/**'
+      - 'electron.vite.config.ts'
+      - 'package*.json'
+      - '.github/workflows/windows-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build capture helper
+        run: npm run build:helper
+
+      - name: Smoke test capture helper
+        run: node scripts/smoke-test-capture-helper.mjs
+
+      - name: Build app
+        run: npm run build
+
+      - name: Build installer
+        run: npx electron-builder build --win --publish never
+
+      - name: Test updating an installed version
+        shell: pwsh
+        run: ./scripts/test-installer-update.ps1
+
+      - name: Test the update question in the app
+        shell: pwsh
+        run: ./scripts/test-app-update.ps1
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: AudioLink-Setup
+          path: dist/AudioLink*Setup*.exe
+          retention-days: 30

@@ -13,6 +13,7 @@ Grab the latest Windows installer from the [Releases](https://github.com/Nelusha
 ## ✨ Key Features
 
 - **🚀 Ultra-Low Latency**: Powered by WebRTC DataChannels and the Web Audio API for near-instantaneous streaming.
+- **🔁 PC Link**: Two-way audio between a gaming PC and a streaming PC, with single-app capture.
 - **📡 Three Streaming Modes**: Server (1-to-1), Broadcast (1-to-many), and Client modes.
 - **🔊 Volume Boost**: Integrated `GainNode` allows audio amplification up to **300%** to fix quiet sources.
 - **📉 Dynamic Bitrate**: Selectable audio quality from **64 kbps** (efficiency) up to **512 kbps** (high quality).
@@ -21,7 +22,7 @@ Grab the latest Windows installer from the [Releases](https://github.com/Nelusha
 - **🚫 Client Blacklisting**: Ban specific devices from reconnecting by MAC address.
 - **⏱️ Latency Monitoring**: Real-time RTT and Jitter Buffer stats for smooth playback diagnostics.
 - **⌨️ Global Hotkeys**: System-wide shortcuts for mute, volume up/down, and disconnect.
-- **🔄 Auto-Update**: Automatically checks for and installs new releases from GitHub.
+- **🔄 Auto-Update**: Asks to install new releases from GitHub.
 - **💾 Smart Persistence**: Remembers your last connected IP, port, audio device, and settings across reboots.
 - **🎨 Appearance Controls**: Adjustable window opacity and dark/light theme toggle.
 - **📱 Compact UI**: Modern, translucent interface designed to sit neatly on your desktop.
@@ -49,6 +50,18 @@ Grab the latest Windows installer from the [Releases](https://github.com/Nelusha
 3. Click a **Discovered Server** to connect instantly.
 4. If discovery is blocked by a firewall, switch to the **Manual IP** tab and enter the server's IP and port.
 5. Adjust the **Volume** slider as needed (supports up to 300% boost).
+
+### PC Link (gaming PC + streaming PC)
+
+PC Link sends game audio from a Gaming PC to a Streaming PC and brings the microphone back for in-game chat. Both PCs need Windows 11 and the same network, and a wired connection works best.
+
+1. Click **PC Link** on both PCs.
+2. On one PC, click **Connect** next to the other PC. The first time, click **Allow** on the other one.
+3. Use the arrows between the PC names if the Gaming PC and Streaming PC are the wrong way around.
+4. Choose what to send: all audio, the foreground app, or one app. Then choose where it plays.
+5. For in-game chat, install [VB-CABLE](https://vb-audio.com/Cable/) on the Gaming PC and pick **CABLE Output** as the microphone in the game. VB-CABLE is donationware by VB-Audio, all participations are welcome.
+
+Either PC can change every setting. If you hear gaps, raise **Audio latency** in the PC Link settings. Some games with kernel-level anti-cheat block audio capture.
 
 ### Settings
 - **Theme**: Switch between dark and light mode.
@@ -83,6 +96,23 @@ npm run build
 # Create Windows installer (dist/AudioLink-Setup-x.x.x.exe)
 npm run make
 ```
+
+### PC Link capture helper
+
+PC Link captures app audio with a small Windows program in `native/capture-helper`. Building it needs CMake and the Visual Studio C++ build tools. `npm run make` builds it too:
+
+```bash
+npm run build:helper
+```
+
+### Tests
+
+```bash
+npm run typecheck
+npm test
+```
+
+Every pull request also builds an installer: download `AudioLink-Setup` from the **Windows build** workflow run.
 
 ### Release
 

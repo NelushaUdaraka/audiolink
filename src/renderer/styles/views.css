@@ -94,6 +94,7 @@ body.is-live .eq-bar {
 .mode-row-icon--server    { background: var(--mode-server-soft);    color: var(--mode-server); }
 .mode-row-icon--broadcast { background: var(--mode-broadcast-soft); color: var(--mode-broadcast); }
 .mode-row-icon--client    { background: var(--mode-client-soft);    color: var(--mode-client); }
+.mode-row-icon--pclink    { background: var(--mode-pclink-soft);    color: var(--mode-pclink); }
 
 .mode-row-text {
   display: flex;
