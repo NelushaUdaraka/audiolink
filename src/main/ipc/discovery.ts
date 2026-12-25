@@ -1,15 +1,18 @@
 import { ipcMain } from 'electron';
+import { createSocket, type Socket } from 'node:dgram';
 import os from 'node:os';
 import { mainWindow } from '../window';
 
-// NOTE: discoverySocket is shared between server broadcast mode and client
-// listen mode since the app is always in one mode at a time.
-let discoverySocket: import('dgram').Socket | null = null;
-let broadcastInterval: ReturnType<typeof setInterval> | null = null;
+// Two sockets, because Home and Client search for other PCs while this PC may
+// be sharing its own audio.
+let announceSocket: Socket | null = null;
+let announceInterval: ReturnType<typeof setInterval> | null = null;
+let announced: { ip: string; port: number } | null = null;
+let searchSocket: Socket | null = null;
 const DISCOVERY_PORT = 41234;
 const MULTICAST_ADDR = '239.255.255.250';
 
-function getLocalIP(): string {
+export function getLocalIP(): string {
   const interfaces = os.networkInterfaces();
   for (const name of Object.keys(interfaces)) {
     const ifaceList = interfaces[name];
@@ -21,66 +24,66 @@ function getLocalIP(): string {
   return '127.0.0.1';
 }
 
+const announcedName = (): string => `${os.hostname()} - AudioLink`;
+
 export function startUdpBroadcast(signalingPort: number): void {
   stopUdpBroadcast();
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const dgram = require('dgram');
-  const server = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-  discoverySocket = server;
-  server.bind(() => {
+  const socket = createSocket({ type: 'udp4', reuseAddr: true });
+  announceSocket = socket;
+  socket.on('error', (err) => console.error('Could not announce this PC:', err.message));
+  socket.bind(() => {
     // If stop was called before bind completed, this socket is already closed
-    if (discoverySocket !== server) return;
-    broadcastInterval = setInterval(() => {
-      if (discoverySocket !== server) return;
-      const msg = JSON.stringify({
-        name: `${os.hostname()} - AudioLink`,
-        ip: getLocalIP(),
-        port: signalingPort,
-      });
+    if (announceSocket !== socket) return;
+    announceInterval = setInterval(() => {
+      announced = { ip: getLocalIP(), port: signalingPort };
+      const msg = JSON.stringify({ name: announcedName(), ...announced });
       try {
-        server.send(msg, 0, msg.length, DISCOVERY_PORT, MULTICAST_ADDR);
+        socket.send(msg, DISCOVERY_PORT, MULTICAST_ADDR);
       } catch { /* socket closed between check and send */ }
     }, 2000);
   });
 }
 
 export function stopUdpBroadcast(): void {
-  if (broadcastInterval) { clearInterval(broadcastInterval); broadcastInterval = null; }
-  if (discoverySocket) { 
-    try { discoverySocket.close(); } catch (e) {}
-    discoverySocket = null; 
-  }
+  if (announceInterval) { clearInterval(announceInterval); announceInterval = null; }
+  try { announceSocket?.close(); } catch { /* already closed */ }
+  announceSocket = null;
+  announced = null;
+}
+
+function stopSearch(): void {
+  try { searchSocket?.close(); } catch { /* already closed */ }
+  searchSocket = null;
 }
 
 export function registerDiscoveryIpc(): void {
   ipcMain.handle('start-discovery', () => {
-    if (discoverySocket) return;
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const dgram = require('dgram');
-    discoverySocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-    discoverySocket?.on('message', (msg: Buffer) => {
+    if (searchSocket) return;
+    const socket = createSocket({ type: 'udp4', reuseAddr: true });
+    searchSocket = socket;
+    socket.on('message', (msg) => {
       try {
-        const data = JSON.parse(msg.toString());
-        if (data?.name && data?.ip && data?.port) {
-          mainWindow?.webContents.send('server-discovered', data);
-        }
+        const { name, ip, port } = JSON.parse(msg.toString());
+        if (typeof name !== 'string' || typeof ip !== 'string' || typeof port !== 'number') return;
+        // This PC hears its own announcements too
+        if (ip === announced?.ip && port === announced.port && name === announcedName()) return;
+        mainWindow?.webContents.send('server-discovered', { name, ip, port });
       } catch { /* ignore malformed packets */ }
     });
-    discoverySocket?.bind(DISCOVERY_PORT, () => {
+    // Without this handler, a port that is in use would stop the app
+    socket.on('error', (err) => {
+      console.error('Could not search the network:', err.message);
+      if (searchSocket === socket) stopSearch();
+    });
+    socket.bind(DISCOVERY_PORT, () => {
+      if (searchSocket !== socket) return;
       try {
-        discoverySocket?.addMembership(MULTICAST_ADDR);
-        console.log('Desktop listening for Multicast on', MULTICAST_ADDR, 'port', DISCOVERY_PORT);
+        socket.addMembership(MULTICAST_ADDR);
       } catch (err) {
-        console.error('Multicast addMembership error on desktop:', err);
+        console.error('Could not join the discovery group:', err);
       }
     });
   });
 
-  ipcMain.handle('stop-discovery', () => {
-    if (discoverySocket) {
-      try { discoverySocket.dropMembership(MULTICAST_ADDR); } catch { /* not a member */ }
-      try { discoverySocket.close(); } catch { /* already closed */ }
-      discoverySocket = null;
-    }
-  });
+  ipcMain.handle('stop-discovery', stopSearch);
 }

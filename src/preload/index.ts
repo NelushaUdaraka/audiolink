@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
-import type { BlacklistEntry, ElectronAPI, SignalingMessage, SignalingServerResult, StopServerResult } from '../types';
+import type { BlacklistEntry, DiscoveredServer, ElectronAPI, SignalingMessage, SignalingServerResult, StopServerResult } from '../types';
 
 const electronAPI: ElectronAPI = {
   // Window controls
@@ -9,6 +9,7 @@ const electronAPI: ElectronAPI = {
 
   // Network
   getLocalIP: (): Promise<string> => ipcRenderer.invoke('get-local-ip'),
+  getHostName: (): Promise<string> => ipcRenderer.invoke('get-host-name'),
 
   // Signaling server (server mode)
   startSignalingServer: (port?: number, pin?: string, maxClients?: number): Promise<SignalingServerResult> =>
@@ -19,8 +20,8 @@ const electronAPI: ElectronAPI = {
   // Auto-Discovery
   startDiscovery: (): Promise<void> => ipcRenderer.invoke('start-discovery'),
   stopDiscovery: (): Promise<void> => ipcRenderer.invoke('stop-discovery'),
-  onServerDiscovered: (callback: (server: any) => void): void => {
-    ipcRenderer.on('server-discovered', (_event: IpcRendererEvent, server: any) => callback(server));
+  onServerDiscovered: (callback: (server: DiscoveredServer) => void): void => {
+    ipcRenderer.on('server-discovered', (_event: IpcRendererEvent, server: DiscoveredServer) => callback(server));
   },
 
   // Signaling message relay

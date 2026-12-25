@@ -106,6 +106,7 @@ export interface ElectronAPI {
 
   // Network
   getLocalIP: () => Promise<string>;
+  getHostName: () => Promise<string>;
 
   // Signaling server (server mode)
   startSignalingServer: (port?: number, pin?: string, maxClients?: number) => Promise<SignalingServerResult>;

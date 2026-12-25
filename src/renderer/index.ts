@@ -2,11 +2,11 @@ import './styles/base.css';
 import './styles/components.css';
 import './styles/views.css';
 import iconUrl from '../../build/icon.png';
-import { api, $, showView, showToast, syncSliderFill, createDeviceRow } from './utils';
+import { api, $, showView, showToast, setHero, syncSliderFill, createIcon, createDeviceRow } from './utils';
 import type { BlacklistEntry, HotkeySettings } from '../types';
-import { initServer, getIsServerRunning, getServerListenerCount, setServerStateCallback, setBlacklistChangedCallback } from './server';
-import { initBroadcast, getIsBroadcastRunning, getBroadcastListenerCount, setBroadcastStateCallback, setBcBlacklistChangedCallback } from './broadcast';
-import { getIsClientConnected, getIsClientBusy, getIsClientMuted, setClientStateCallback, startDiscoverySession, stopDiscoverySession, toggleMute, adjustVolume, disconnectClient } from './client';
+import { initServer, stopServer, getIsServerRunning, getServerListenerCount, setServerStateCallback, setBlacklistChangedCallback } from './server';
+import { initBroadcast, stopBroadcast, getIsBroadcastRunning, getBroadcastListenerCount, setBroadcastStateCallback, setBcBlacklistChangedCallback } from './broadcast';
+import { getIsClientConnected, getClientSummary, setClientStateCallback, openClient, startDiscoverySession, stopDiscoverySession, toggleMute, adjustVolume, disconnectClient } from './client';
 
 // ─── Titlebar icon ────────────────────────────────────────────────────────────
 ($('titlebar-icon') as HTMLImageElement).src = iconUrl;
@@ -115,22 +115,66 @@ $<HTMLInputElement>('auto-update-toggle').addEventListener('change', async (e) =
 // ─── Home indicators ──────────────────────────────────────────────────────────
 let isPcLinkConnected = false;
 
+let thisPc = '';
+
+interface RunningMode {
+  title: string;
+  detail: string;
+  stop?: { label: string; icon?: string; run: () => void };
+}
+
+function getRunningModes(): RunningMode[] {
+  const running: RunningMode[] = [];
+  const listeners = (count: number, none = 'Waiting for listeners') => (count === 0 ? none : `To ${count} listener${count === 1 ? '' : 's'}`);
+  if (getIsServerRunning())
+    running.push({ title: 'Streaming', detail: listeners(getServerListenerCount(), 'Waiting for a listener'), stop: { label: 'Stop streaming', icon: 'stop', run: stopServer } });
+  if (getIsBroadcastRunning())
+    running.push({ title: 'Broadcasting', detail: listeners(getBroadcastListenerCount()), stop: { label: 'Stop broadcast', icon: 'stop', run: stopBroadcast } });
+  const client = getClientSummary();
+  if (client)
+    running.push({
+      title: client.title,
+      detail: client.title === 'Connecting' ? `To ${client.name}` : `From ${client.name}`,
+      stop: { label: client.title === 'Connecting' ? 'Cancel' : 'Disconnect', run: disconnectClient },
+    });
+  if (isPcLinkConnected) running.push({ title: 'PC Link connected', detail: 'Audio runs between the two PCs' });
+  return running;
+}
+
 function updateHomeIndicators(): void {
   const show = (mode: string, text: string | null) => {
     const el = $(`${mode}-mode-live`);
     el.hidden = text === null;
     el.textContent = text;
   };
-  const live = (count: number) => (count === 0 ? 'Waiting for listeners' : `Live, ${count} listener${count === 1 ? '' : 's'}`);
+  const live = (count: number) => (count === 0 ? 'Waiting' : `Live, ${count} listener${count === 1 ? '' : 's'}`);
+  const client = getClientSummary();
   show('server', getIsServerRunning() ? live(getServerListenerCount()) : null);
   show('broadcast', getIsBroadcastRunning() ? live(getBroadcastListenerCount()) : null);
-  show('client', getIsClientConnected() ? (getIsClientMuted() ? 'Muted' : 'Receiving audio') : null);
+  show('client', client && `${client.title}, ${client.name}`);
   show('pclink', isPcLinkConnected ? 'Connected' : null);
+  $('client-mode-default').hidden = client !== null;
+
+  // The top line describes the first running mode and names the others
+  const [first, ...others] = getRunningModes();
+  setHero('home', '', first?.title ?? 'Ready', first ? [first.detail, ...others.map((mode) => mode.title)].join(' · ') : thisPc);
+  const stop = $('btn-home-stop');
+  stop.hidden = !first?.stop;
+  stop.replaceChildren(...(first?.stop?.icon ? [createIcon(first.stop.icon, 14)] : []), first?.stop?.label ?? '');
+  stop.onclick = first?.stop?.run ?? null;
+
   // Drives the home logo animation: it only moves while audio is live
   document.body.classList.toggle(
     'is-live',
     getIsServerRunning() || getIsBroadcastRunning() || getIsClientConnected() || isPcLinkConnected
   );
+}
+
+/** The address can change while AudioLink runs, so ask again each time Home opens. */
+async function refreshThisPc(): Promise<void> {
+  const [name, ip] = await Promise.all([api.getHostName(), api.getLocalIP()]);
+  thisPc = ip === '127.0.0.1' ? `This PC is ${name}, without a network` : `This PC is ${name}, ${ip}`;
+  updateHomeIndicators();
 }
 
 setServerStateCallback(updateHomeIndicators);
@@ -163,25 +207,31 @@ setBcBlacklistChangedCallback(refreshBlacklist);
 
 // ─── Home navigation ──────────────────────────────────────────────────────────
 function goHome(): void {
-  stopDiscoverySession();
-  updateHomeIndicators();
+  startDiscoverySession(false);
+  refreshThisPc();
   showView('view-mode-select');
 }
 
 $('btn-home').addEventListener('click', goHome);
+goHome();
 
 // ─── Mode selection ───────────────────────────────────────────────────────────
 $('btn-server-mode').addEventListener('click', () => {
+  stopDiscoverySession();
   showView('view-server');
   if (!getIsServerRunning()) initServer();
 });
 
 $('btn-broadcast-mode').addEventListener('click', () => {
+  stopDiscoverySession();
   showView('view-broadcast');
   if (!getIsBroadcastRunning()) initBroadcast();
 });
 
-$('btn-pclink').addEventListener('click', () => showView('view-pclink'));
+$('btn-pclink').addEventListener('click', () => {
+  stopDiscoverySession();
+  showView('view-pclink');
+});
 
 // PC Link is a separate page that covers its view. The view has no size while
 // another view is open, so its size also says when to hide the page.
@@ -192,17 +242,7 @@ function placePcLink(): void {
 new ResizeObserver(placePcLink).observe($('view-pclink'));
 placePcLink();
 
-$('btn-client-mode').addEventListener('click', async () => {
-  showView('view-client');
-  if (!getIsClientBusy()) {
-    const settings = await api.getSettings();
-    if (settings.lastIp) {
-      $<HTMLInputElement>('server-ip-input').value = settings.lastIp;
-      $<HTMLInputElement>('server-port-input').value = String(settings.lastPort || 8765);
-    }
-    startDiscoverySession();
-  }
-});
+$('btn-client-mode').addEventListener('click', openClient);
 
 // ─── Back navigation — does NOT stop the stream ───────────────────────────────
 $('btn-back-server').addEventListener('click', goHome);

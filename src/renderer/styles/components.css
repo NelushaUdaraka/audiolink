@@ -594,7 +594,7 @@ input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; marg
 }
 
 .empty-state h3 { font-size: var(--fs-md); font-weight: 600; line-height: 20px; }
-.empty-state p { max-width: 340px; margin-top: 2px; font-size: var(--fs-sm); line-height: 19px; color: var(--text-2); }
+.empty-state p { max-width: 340px; margin-top: 2px; font-size: var(--fs-sm); line-height: 19px; color: var(--text-2); text-wrap: balance; }
 
 /* ─── Toast ───────────────────────────────────────────────────────────────── */
 .toast {

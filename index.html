@@ -20,6 +20,7 @@
       <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+      <symbol id="i-forward" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 102.13-9.36L1 10"/></symbol>
       <symbol id="i-generate" viewBox="0 0 24 24"><path d="M4 4v5h5M20 20v-5h-5"/><path d="M20.49 9A9 9 0 005.64 5.64L4 4M3.51 15a9 9 0 0014.85 3.36L20 20"/></symbol>
@@ -27,6 +28,7 @@
       <symbol id="i-server" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0114.08 0M1.42 9a16 16 0 0121.16 0M8.53 16.11a6 6 0 016.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></symbol>
       <symbol id="i-broadcast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M8.5 8.5a5 5 0 000 7M15.5 8.5a5 5 0 010 7M5.5 5.5a9 9 0 000 13M18.5 5.5a9 9 0 010 13"/></symbol>
       <symbol id="i-client" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0118 0v6"/><path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z"/></symbol>
+      <symbol id="i-pclink" viewBox="0 0 24 24"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></symbol>
       <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
       <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/></symbol>
       <symbol id="i-muted" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M23 9l-6 6M17 9l6 6"/></symbol>
@@ -69,76 +71,91 @@
 
     <!-- Main app container -->
     <div id="app">
-      <!-- Home view. In the drawings, the filled screen is this PC. -->
+      <!-- Home view -->
       <div id="view-mode-select" class="view active">
-        <div class="home-brand">
-          <div class="brand-mark" aria-hidden="true">
-            <svg width="44" height="32" viewBox="0 0 44 32" fill="none">
-          <rect class="eq-bar" x="0"  y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:0.34;--eq-dur:0.90s;--eq-del:0.00s"/>
-          <rect class="eq-bar" x="8"  y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:0.62;--eq-dur:0.65s;--eq-del:0.18s"/>
-          <rect class="eq-bar" x="16" y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:1.00;--eq-dur:0.80s;--eq-del:0.07s"/>
-          <rect class="eq-bar" x="24" y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:0.78;--eq-dur:0.70s;--eq-del:0.24s"/>
-          <rect class="eq-bar" x="32" y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:0.50;--eq-dur:0.85s;--eq-del:0.12s"/>
-          <rect class="eq-bar" x="40" y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:0.28;--eq-dur:0.75s;--eq-del:0.30s"/>
-          <defs>
+        <section class="hero" id="home-hero">
+          <span class="hero-icon hero-icon--home">
+            <svg width="26" height="19" aria-hidden="true" viewBox="0 0 44 32" fill="none">
+            <rect class="eq-bar" x="0"  y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:0.34;--eq-dur:0.90s;--eq-del:0.00s"/>
+            <rect class="eq-bar" x="8"  y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:0.62;--eq-dur:0.65s;--eq-del:0.18s"/>
+            <rect class="eq-bar" x="16" y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:1.00;--eq-dur:0.80s;--eq-del:0.07s"/>
+            <rect class="eq-bar" x="24" y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:0.78;--eq-dur:0.70s;--eq-del:0.24s"/>
+            <rect class="eq-bar" x="32" y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:0.50;--eq-dur:0.85s;--eq-del:0.12s"/>
+            <rect class="eq-bar" x="40" y="0" width="4" height="32" rx="2" fill="url(#eq-g)" style="--eq-idle:0.28;--eq-dur:0.75s;--eq-del:0.30s"/>
+            <defs>
             <linearGradient id="eq-g" x1="0" y1="32" x2="44" y2="0" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#22B8F0"/>
-              <stop offset="0.45" stop-color="#6366F1"/>
-              <stop offset="0.75" stop-color="#8B5CF6"/>
-              <stop offset="1" stop-color="#EC4899"/>
+            <stop stop-color="#22B8F0"/>
+            <stop offset="0.45" stop-color="#6366F1"/>
+            <stop offset="0.75" stop-color="#8B5CF6"/>
+            <stop offset="1" stop-color="#EC4899"/>
             </linearGradient>
-          </defs>
+            </defs>
             </svg>
+          </span>
+          <div class="hero-text" role="status">
+            <h1 id="home-hero-title">Ready</h1>
+            <p id="home-hero-detail"></p>
           </div>
-          <div>
-            <h1 class="app-title">AudioLink</h1>
-            <p class="app-subtitle">Low-latency audio across your local network</p>
-          </div>
-        </div>
+          <button id="btn-home-stop" class="btn btn--lg" hidden></button>
+        </section>
 
-        <div class="mode-tiles">
-          <button id="btn-server-mode" class="mode-tile mode-tile--server">
-            <svg class="mode-flow" viewBox="0 -8 138 111" fill="none" aria-hidden="true">
-              <rect class="me" x="2" y="33" width="34" height="23" rx="4" /><path class="me" d="M13 61h12" />
-              <path class="arrow" d="M46 45h46M86.2 41l5.8 4-5.8 4" />
-              <rect class="other" x="102" y="33" width="34" height="23" rx="4" /><path class="other" d="M113 61h12" />
-            </svg>
-            <span class="mode-tile-title">Server</span>
-            <span class="mode-tile-desc">Send audio to one listener</span>
-            <span class="mode-tile-live" id="server-mode-live" hidden></span>
-          </button>
-          <button id="btn-broadcast-mode" class="mode-tile mode-tile--broadcast">
-            <svg class="mode-flow" viewBox="0 -8 138 111" fill="none" aria-hidden="true">
-              <rect class="me" x="2" y="33" width="34" height="23" rx="4" /><path class="me" d="M13 61h12" />
-              <path class="arrow" d="M46 38l46-26M84.9 12.6L92 12l-3.6 6.1M46 45h46M86.2 41l5.8 4-5.8 4M46 52l46 26M88.4 71.9L92 78l-7.1-.6" />
-              <rect class="other" x="102" y="-6" width="34" height="23" rx="4" /><path class="other" d="M113 22h12" /><rect class="other" x="102" y="33" width="34" height="23" rx="4" /><path class="other" d="M113 61h12" /><rect class="other" x="102" y="72" width="34" height="23" rx="4" /><path class="other" d="M113 100h12" />
-            </svg>
-            <span class="mode-tile-title">Broadcast</span>
-            <span class="mode-tile-desc">Send audio to up to 10 listeners</span>
-            <span class="mode-tile-live" id="broadcast-mode-live" hidden></span>
-          </button>
-          <button id="btn-client-mode" class="mode-tile mode-tile--client">
-            <svg class="mode-flow" viewBox="0 -8 138 111" fill="none" aria-hidden="true">
-              <rect class="me" x="2" y="33" width="34" height="23" rx="4" /><path class="me" d="M13 61h12" />
-              <path class="arrow" d="M92 45H46M51.8 41L46 45l5.8 4" />
-              <rect class="other" x="102" y="33" width="34" height="23" rx="4" /><path class="other" d="M113 61h12" />
-            </svg>
-            <span class="mode-tile-title">Client</span>
-            <span class="mode-tile-desc">Play audio from another device</span>
-            <span class="mode-tile-live" id="client-mode-live" hidden></span>
-          </button>
-          <button id="btn-pclink" class="mode-tile mode-tile--pclink">
-            <svg class="mode-flow" viewBox="0 -8 138 111" fill="none" aria-hidden="true">
-              <rect class="me" x="2" y="33" width="34" height="23" rx="4" /><path class="me" d="M13 61h12" />
-              <path class="arrow" d="M46 39h46M86.2 35l5.8 4-5.8 4M92 51H46M51.8 47L46 51l5.8 4" />
-              <rect class="other" x="102" y="33" width="34" height="23" rx="4" /><path class="other" d="M113 61h12" />
-            </svg>
-            <span class="mode-tile-title">PC Link</span>
-            <span class="mode-tile-desc">Link a gaming and a streaming PC</span>
-            <span class="mode-tile-live" id="pclink-mode-live" hidden></span>
-          </button>
+        <div class="home-panels">
+          <section class="panel">
+            <div class="panel-section panel-section--fill home-listen">
+              <div class="section-head">
+                <h2>Listen to a PC</h2>
+                <span class="scanning"><span></span>Searching</span>
+              </div>
+              <ul id="home-servers-list" class="device-list" aria-live="polite"></ul>
+              <div id="home-servers-empty" class="empty-state">
+                <span class="empty-icon"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-broadcast" /></svg></span>
+                <h3>No PCs are sharing audio</h3>
+                <p>A PC appears here as soon as it starts Server or Broadcast.</p>
+              </div>
+            </div>
+            <button id="btn-client-mode" class="home-client">
+              <span id="client-mode-default">Enter an address instead</span>
+              <span id="client-mode-live" class="mode-live" hidden></span>
+              <svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-forward" /></svg>
+            </button>
+          </section>
+
+          <section class="panel">
+            <div class="panel-section">
+              <h2>Share this PC's audio</h2>
+              <div class="share-modes">
+                <button id="btn-server-mode" class="share-mode">
+                  <span class="mode-icon mode-icon--server"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-server" /></svg></span>
+                  <span class="mode-text">
+                    <span class="mode-name">Server</span>
+                    <span class="mode-desc">One listener</span>
+                    <span id="server-mode-live" class="mode-live" hidden></span>
+                  </span>
+                </button>
+                <button id="btn-broadcast-mode" class="share-mode">
+                  <span class="mode-icon mode-icon--broadcast"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-broadcast" /></svg></span>
+                  <span class="mode-text">
+                    <span class="mode-name">Broadcast</span>
+                    <span class="mode-desc">Up to 10 listeners</span>
+                    <span id="broadcast-mode-live" class="mode-live" hidden></span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <button id="btn-pclink" class="home-pclink">
+              <span class="mode-icon mode-icon--pclink"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-pclink" /></svg></span>
+              <span class="mode-text">
+                <span class="mode-name">PC Link</span>
+                <span class="mode-desc">Link a gaming PC and a streaming PC</span>
+                <span id="pclink-mode-live" class="mode-live" hidden></span>
+              </span>
+              <svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-forward" /></svg>
+            </button>
+          </section>
         </div>
-        <p class="home-legend" aria-hidden="true"><span></span>Filled screen is this PC</p>
       </div>
 
       <!-- PC Link view: the page in pclink.html is shown on top of it -->

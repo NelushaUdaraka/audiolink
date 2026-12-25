@@ -64,6 +64,7 @@
   --mode-client: #F472B6;
   --mode-client-soft: rgba(236, 72, 153, 0.14);
   --mode-pclink: #4ADE80;
+  --mode-pclink-soft: rgba(34, 197, 94, 0.14);
 
   /* Controls */
   --slider-track: #34344E;
@@ -107,7 +108,6 @@
   --fs-sm: 13px;
   --fs-md: 14px;
   --fs-lg: 17px;
-  --fs-xl: 24px;
 
   /* Sizing */
   --titlebar-height: 38px;
@@ -184,6 +184,7 @@ body.theme-light {
   --mode-client: #DB2777;
   --mode-client-soft: rgba(219, 39, 119, 0.09);
   --mode-pclink: #15803D;
+  --mode-pclink-soft: rgba(21, 128, 61, 0.1);
 
   --slider-track: #DCE0EA;
   --toggle-off: #E2E5EE;
