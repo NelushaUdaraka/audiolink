@@ -11,8 +11,9 @@ export function setForceQuit(value: boolean): void {
   forceQuit = value;
 }
 
-function showMainWindow(): void {
+export function showMainWindow(): void {
   if (!mainWindow) createWindow();
+  if (mainWindow?.isMinimized()) mainWindow.restore();
   mainWindow?.show();
   mainWindow?.focus();
 }
@@ -43,8 +44,9 @@ export function setMinimizeToTray(enabled: boolean): void {
   if (!enabled) destroyTray();
 }
 
-export function createWindow(): void {
+export function createWindow(minimized = false): void {
   mainWindow = new BrowserWindow({
+    show: !minimized,
     // Wide enough for the content column of every mode, PC Link included.
     width: 560,
     height: 700,
@@ -67,6 +69,12 @@ export function createWindow(): void {
   const savedSettings = loadSettings();
   if (savedSettings.windowOpacity !== undefined) {
     mainWindow.setOpacity(Math.max(0.2, Math.min(1, savedSettings.windowOpacity)));
+  }
+
+  if (minimized) {
+    // Go where the window's own buttons would put it.
+    if (savedSettings.minimizeToTray !== false) buildTray();
+    else mainWindow.minimize();
   }
 
   // Intercept close: hide to tray unless a real quit is in progress or the

@@ -1,7 +1,8 @@
 import { app, BrowserWindow, globalShortcut } from 'electron';
 import path from 'node:path';
 import { userDataPath } from './settings';
-import { createWindow, setForceQuit } from './window';
+import { createWindow, setForceQuit, showMainWindow } from './window';
+import { registerStartupIpc, shouldStartMinimized } from './startup';
 import { registerWindowIpc } from './ipc/window';
 import { registerSignalingIpc, getWss } from './ipc/signaling';
 import { registerDiscoveryIpc } from './ipc/discovery';
@@ -26,13 +27,22 @@ registerWindowIpc();
 registerSignalingIpc();
 registerDiscoveryIpc();
 registerUpdateSettingsIpc();
+registerStartupIpc();
 registerHotkeysIpc();
 registerPcLinkIpc();
 registerRoutingIpc();
 
 // ─── App lifecycle ────────────────────────────────────────────────────────────
+// AudioLink may already run in the tray, for example after Windows started it.
+// Opening it again then shows that window. Two copies would share ports and devices.
+// A development copy may run beside the installed one.
+const isFirstCopy = !app.isPackaged || app.requestSingleInstanceLock();
+if (!isFirstCopy) app.exit();
+app.on('second-instance', showMainWindow);
+
 app.whenReady().then(() => {
-  createWindow();
+  if (!isFirstCopy) return;
+  createWindow(shouldStartMinimized());
   startPcLinkIfAutomatic();
   startRouting();
   initAutoUpdater();

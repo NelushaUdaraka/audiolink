@@ -41,6 +41,7 @@ api.getSettings().then(async (settings) => {
   if (settings.theme) applyTheme(settings.theme);
   // Default to true when the key has never been saved
   $<HTMLInputElement>('minimize-to-tray-toggle').checked = settings.minimizeToTray !== false;
+  $<HTMLInputElement>('start-minimized-toggle').checked = settings.startMinimized === true;
 
   if (settings.windowOpacity !== undefined) {
     const pct = Math.round(settings.windowOpacity * 100);
@@ -88,6 +89,27 @@ $<HTMLInputElement>('minimize-to-tray-toggle').addEventListener('change', async 
   await api.setMinimizeToTray(enabled);
 });
 
+// ─── Startup toggles ──────────────────────────────────────────────────────────
+function showStartWithWindows(enabled: boolean | null): void {
+  const toggle = $<HTMLInputElement>('start-with-windows-toggle');
+  toggle.checked = enabled === true;
+  toggle.disabled = enabled === null;
+  if (enabled === null) $('start-with-windows-note').textContent = 'Only the installed app can start with Windows';
+  // It changes only how AudioLink opens when Windows starts it.
+  $<HTMLInputElement>('start-minimized-toggle').disabled = !enabled;
+}
+
+$<HTMLInputElement>('start-with-windows-toggle').addEventListener('change', async (e) => {
+  const wanted = (e.target as HTMLInputElement).checked;
+  const enabled = await api.setStartWithWindows(wanted);
+  showStartWithWindows(enabled);
+  if (enabled !== wanted) showToast('Windows did not save this setting', 'error');
+});
+
+$<HTMLInputElement>('start-minimized-toggle').addEventListener('change', async (e) => {
+  await api.saveSettings({ startMinimized: (e.target as HTMLInputElement).checked });
+});
+
 // ─── Settings view ────────────────────────────────────────────────────────────
 let previousView = 'view-mode-select';
 
@@ -96,6 +118,8 @@ $('btn-settings').addEventListener('click', () => {
   if (active && active.id !== 'view-settings') previousView = active.id;
   showView('view-settings');
   refreshBlacklist();
+  // The user may have changed it in Task Manager since the last time.
+  api.getStartWithWindows().then(showStartWithWindows);
 });
 
 $('btn-back-settings').addEventListener('click', () => {
@@ -319,6 +343,7 @@ $('btn-import-settings').addEventListener('click', async () => {
   const s = result.settings!;
   if (s.theme) applyTheme(s.theme);
   $<HTMLInputElement>('minimize-to-tray-toggle').checked = s.minimizeToTray !== false;
+  $<HTMLInputElement>('start-minimized-toggle').checked = s.startMinimized === true;
   if (s.windowOpacity !== undefined) {
     const pct = Math.round(s.windowOpacity * 100);
     $<HTMLInputElement>('opacity-slider').value = String(pct);

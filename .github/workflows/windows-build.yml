@@ -63,6 +63,9 @@ jobs:
         shell: pwsh
         run: ./scripts/test-app-update.ps1
 
+      - name: Test starting with Windows
+        run: node scripts/test-startup.mjs
+
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
