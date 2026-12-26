@@ -138,6 +138,12 @@ try {
   router.send(`input\tm\tmic\t${microphone}`, cable(first, 0.5, 1, 'm'), 'apply');
   await expect('is silent when muted', () => router.cable('m', first) === 0, () => router.cable('m', first));
   router.child.stdin.end();
+  await router.closed;
+
+  // Windows remembers the volume of this app, and the next test needs the full one.
+  app.kill();
+  start(tone, ['follow', '1000', '1']);
+  await wait(2000);
 } catch (error) {
   failures.push(String(error.stack));
 } finally {
