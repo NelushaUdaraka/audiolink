@@ -14,7 +14,7 @@ let discoveryPort = 42000 + (process.pid % 2000);
 function settings(id: string, extra: Partial<PcLinkSettings> = {}): PcLinkSettings {
   return {
     id, role: 'gaming', latencyMs: 40, autoConnect: false, lastPeerId: '', adapter: '',
-    discoveryPort, paired: [], source: { kind: 'all' }, outputId: '', micId: '', ...extra,
+    discoveryPort, paired: [], source: { kind: 'all' }, outputId: '', micId: '', micOutputId: '', ...extra,
   };
 }
 
@@ -89,6 +89,11 @@ test('either PC changes settings on the PC that owns them', async () => {
     [a.view().local, b.view().remote!].every((info) => info.outputId === 'headset' && info.micId === 'usb'));
   assert.deepEqual(b.settings.source, game);
   assert.equal(a.settings.outputId, 'headset');
+  a.service.choose({ micOutputId: 'cable' });
+  await until('both see where the microphone plays', () =>
+    b.view().local.micOutputId === 'cable' && a.view().remote!.micOutputId === 'cable');
+  assert.equal(b.settings.micOutputId, 'cable');
+  assert.equal(a.settings.micOutputId, '');
 
   a.service.setLatency(90);
   await until('latency agrees', () => a.view().latencyMs === 90 && b.view().latencyMs === 90);

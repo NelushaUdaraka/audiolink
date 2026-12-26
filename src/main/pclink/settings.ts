@@ -16,6 +16,7 @@ export function loadPcLinkSettings(): PcLinkSettings {
     source: { kind: 'all' },
     outputId: 'default',
     micId: 'default',
+    micOutputId: '',
     ...loadSettings().pcLink,
   };
 }

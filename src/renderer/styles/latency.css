@@ -1,0 +1,14 @@
+/* Live figures and the latency chart, used by Client and PC Link */
+.stats { display: flex; gap: 12px; padding-block: 12px; }
+.stats > div { flex: 1; min-width: 0; }
+.stats dt { font-size: var(--fs-xs); line-height: 16px; color: var(--text-2); }
+.stats dd { font-size: 16px; font-weight: 600; line-height: 22px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+[data-level='good'] { color: var(--success); }
+[data-level='fair'] { color: var(--warning); }
+[data-level='poor'] { color: var(--error); }
+
+.latency-summary { font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+.latency-chart { position: relative; flex: 1; min-height: 0; max-height: 320px; }
+.latency-chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; }

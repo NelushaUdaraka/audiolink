@@ -58,7 +58,7 @@ PC Link sends game audio from a Gaming PC to a Streaming PC and brings the micro
 2. On one PC, click **Connect** next to the other PC. The first time, click **Allow** on the other one.
 3. Use the arrows between the PC names if the Gaming PC and Streaming PC are the wrong way around.
 4. Choose what to send: all audio, the foreground app, or one app. Then choose where it plays.
-5. For in-game chat, install [VB-CABLE](https://vb-audio.com/Cable/) on the Gaming PC and pick **CABLE Output** as the microphone in the game. VB-CABLE is donationware by VB-Audio, all participations are welcome.
+5. For in-game chat, install [VB-CABLE](https://vb-audio.com/Cable/) on the Gaming PC and choose **CABLE Input** as the device for game chat in PC Link. Then pick **CABLE Output** as the microphone in the game. Other virtual cables work too. VB-CABLE is donationware by VB-Audio, all participations are welcome.
 
 Either PC can change every setting. The audio keeps running when you go back to the home screen or close AudioLink to the tray. If you hear gaps, raise **Audio latency** in the PC Link settings. Some games with kernel-level anti-cheat block audio capture.
 
