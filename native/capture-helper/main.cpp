@@ -8,17 +8,18 @@
 //       Writes raw audio (48 kHz, stereo, signed 16-bit little-endian) to stdout.
 //       "include" captures process N and its children, "exclude" captures
 //       everything else. Status events go to stderr, one JSON object per line.
+//       Windows leaves call audio (Teams and others) out of this capture;
+//       call_audio.h explains how "exclude" gets it back.
 //
 // The long-running commands stop when stdin closes, so the helper can never
 // outlive the app that started it.
 
 #include <windows.h>
-#include <audioclient.h>
-#include <audioclientactivationparams.h>
 #include <dwmapi.h>
-#include <mmdeviceapi.h>
 
-#include <atomic>
+#include "call_audio.h"
+#include "loopback.h"
+
 #include <cstdio>
 #include <cwchar>
 #include <string>
@@ -26,10 +27,6 @@
 #include <vector>
 
 namespace {
-
-constexpr WORD kChannels = 2;
-constexpr DWORD kSampleRate = 48000;
-constexpr WORD kBitsPerSample = 16;
 
 // ─── Output ─────────────────────────────────────────────────────────────────
 
@@ -199,77 +196,6 @@ int watchForeground(DWORD ignoredPid) {
 
 // ─── Capture ────────────────────────────────────────────────────────────────
 
-// Windows calls this from its own thread, so it must be marked as agile.
-class ActivationHandler final : public IActivateAudioInterfaceCompletionHandler, public IAgileObject {
- public:
-  ActivationHandler() : done_(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
-
-  HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** object) override {
-    if (object == nullptr) return E_POINTER;
-    if (iid == __uuidof(IUnknown) || iid == __uuidof(IActivateAudioInterfaceCompletionHandler)) {
-      *object = static_cast<IActivateAudioInterfaceCompletionHandler*>(this);
-    } else if (iid == __uuidof(IAgileObject)) {
-      *object = static_cast<IAgileObject*>(this);
-    } else {
-      *object = nullptr;
-      return E_NOINTERFACE;
-    }
-    AddRef();
-    return S_OK;
-  }
-  ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
-  ULONG STDMETHODCALLTYPE Release() override {
-    const ULONG left = --references_;
-    if (left == 0) delete this;
-    return left;
-  }
-  HRESULT STDMETHODCALLTYPE ActivateCompleted(IActivateAudioInterfaceAsyncOperation*) override {
-    SetEvent(done_);
-    return S_OK;
-  }
-
-  bool wait(DWORD timeoutMs) const { return WaitForSingleObject(done_, timeoutMs) == WAIT_OBJECT_0; }
-
- private:
-  ~ActivationHandler() { CloseHandle(done_); }
-  std::atomic<ULONG> references_{1};
-  HANDLE done_;
-};
-
-HRESULT activateLoopback(DWORD pid, bool include, IAudioClient** client) {
-  AUDIOCLIENT_ACTIVATION_PARAMS params{};
-  params.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
-  params.ProcessLoopbackParams.TargetProcessId = pid;
-  params.ProcessLoopbackParams.ProcessLoopbackMode =
-      include ? PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE
-              : PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE;
-  PROPVARIANT variant{};
-  variant.vt = VT_BLOB;
-  variant.blob.cbSize = sizeof(params);
-  variant.blob.pBlobData = reinterpret_cast<BYTE*>(&params);
-
-  auto* handler = new ActivationHandler();
-  IActivateAudioInterfaceAsyncOperation* operation = nullptr;
-  HRESULT hr = ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, __uuidof(IAudioClient),
-                                           &variant, handler, &operation);
-  if (SUCCEEDED(hr)) {
-    if (!handler->wait(5000)) {
-      hr = HRESULT_FROM_WIN32(ERROR_TIMEOUT);
-    } else {
-      HRESULT result = E_FAIL;
-      IUnknown* activated = nullptr;
-      hr = operation->GetActivateResult(&result, &activated);
-      if (SUCCEEDED(hr)) hr = result;
-      if (SUCCEEDED(hr))
-        hr = activated->QueryInterface(__uuidof(IAudioClient), reinterpret_cast<void**>(client));
-      if (activated) activated->Release();
-    }
-  }
-  if (operation) operation->Release();
-  handler->Release();
-  return hr;
-}
-
 int capture(DWORD pid, bool include) {
   // In include mode the capture is pointless once the app has closed. Some
   // protected games refuse this handle; capture then runs until stopped.
@@ -285,39 +211,21 @@ int capture(DWORD pid, bool include) {
   HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   if (FAILED(hr)) return fail("com", hr);
 
-  IAudioClient* client = nullptr;
-  hr = activateLoopback(pid, include, &client);
-  if (FAILED(hr)) return fail("activate", hr);
-
-  WAVEFORMATEX format{};
-  format.wFormatTag = WAVE_FORMAT_PCM;
-  format.nChannels = kChannels;
-  format.nSamplesPerSec = kSampleRate;
-  format.wBitsPerSample = kBitsPerSample;
-  format.nBlockAlign = kChannels * kBitsPerSample / 8;
-  format.nAvgBytesPerSec = kSampleRate * format.nBlockAlign;
-  hr = client->Initialize(AUDCLNT_SHAREMODE_SHARED,
-                          AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
-                              AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-                          0, 0, &format, nullptr);
-  if (FAILED(hr)) return fail("initialize", hr);
-
-  const HANDLE ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-  hr = client->SetEventHandle(ready);
-  if (FAILED(hr)) return fail("event", hr);
-  IAudioCaptureClient* reader = nullptr;
-  hr = client->GetService(__uuidof(IAudioCaptureClient), reinterpret_cast<void**>(&reader));
-  if (FAILED(hr)) return fail("service", hr);
-  hr = client->Start();
-  if (FAILED(hr)) return fail("start", hr);
+  LoopbackStream stream;
+  const char* step = "";
+  hr = openProcessLoopback(pid, include, stream, step);
+  if (FAILED(hr)) return fail(step, hr);
   writeLine(STD_ERROR_HANDLE, "{\"event\":\"started\"}");
 
   const HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   stopWhenStdinCloses(stop);
-  const HANDLE events[] = {stop, ready, target};
+  const HANDLE events[] = {stop, stream.ready, target};
   const DWORD eventCount = target ? 3 : 2;
   const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
-  std::vector<BYTE> silence;
+  std::vector<int16_t> packet;
+  CallAudio calls(pid, include, [](const char* state) {
+    writeLine(STD_ERROR_HANDLE, std::string("{\"event\":\"calls\",\"state\":\"") + state + "\"}");
+  });
 
   for (;;) {
     const DWORD signalled = WaitForMultipleObjects(eventCount, events, FALSE, INFINITE);
@@ -328,26 +236,25 @@ int capture(DWORD pid, bool include) {
     if (signalled != WAIT_OBJECT_0 + 1) break;
 
     UINT32 frames = 0;
-    while (SUCCEEDED(hr = reader->GetNextPacketSize(&frames)) && frames > 0) {
+    while (SUCCEEDED(hr = stream.reader->GetNextPacketSize(&frames)) && frames > 0) {
       BYTE* data = nullptr;
       DWORD flags = 0;
-      hr = reader->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
+      hr = stream.reader->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
       if (FAILED(hr)) break;
-      const DWORD size = frames * format.nBlockAlign;
+      const size_t samples = static_cast<size_t>(frames) * kChannels;
       if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
-        silence.assign(size, 0);
-        data = silence.data();
+        packet.assign(samples, 0);
+      } else {
+        const auto* source = reinterpret_cast<const int16_t*>(data);
+        packet.assign(source, source + samples);
       }
-      const bool written = writeAll(output, data, size);
-      reader->ReleaseBuffer(frames);
-      if (!written) return 0;  // The app closed the pipe.
+      stream.reader->ReleaseBuffer(frames);
+      calls.mixInto(packet.data(), frames);
+      // The write fails once the app has closed the pipe.
+      if (!writeAll(output, packet.data(), static_cast<DWORD>(samples * sizeof(int16_t)))) return 0;
     }
     if (FAILED(hr)) return fail("read", hr);
   }
-
-  client->Stop();
-  reader->Release();
-  client->Release();
   return 0;
 }
 

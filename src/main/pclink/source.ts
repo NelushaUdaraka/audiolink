@@ -1,8 +1,16 @@
 import { app } from 'electron';
 import { AppCapture, listOpenApps } from './captureHelper';
-import type { AppOption, OpenApp, SourceChoice } from '../../pclink-types';
+import type { AppOption, CallState, OpenApp, SourceChoice } from '../../pclink-types';
 
 const LOOK_AGAIN_MS = 2000;
+
+const CALL_NOTICES: Record<CallState, string> = {
+  none: '',
+  sent: '',
+  muted: "Unmute the Gaming PC's speakers to send the call. A low volume is fine (PL-204).",
+  shared: 'Play the microphone on another device than the call to send the call (PL-205).',
+  app: 'Windows hides the call audio of a single app. Choose All audio to send it (PL-206).',
+};
 
 /** Keeps the chosen source captured, also when its app closes and reopens. */
 export class SourceCapture {
@@ -17,6 +25,7 @@ export class SourceCapture {
   ) {
     this.capture = new AppCapture(onPcm, (status) => {
       if (status.state === 'capturing') this.onNotice('');
+      else if (status.state === 'calls') this.onNotice(CALL_NOTICES[status.calls]);
       else if (status.state === 'app-closed') {
         if (this.choice?.kind === 'app') void this.captureApp(this.choice);
       } else {
