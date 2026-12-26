@@ -114,6 +114,7 @@ async function testSound() {
     const missing = expected.call || expected.media ? gaps(data) : [];
     const ok = code === 0 && missing.length === 0 && near(result.call, expected.call) && near(result.media, expected.media) && result.states === expected.states;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: call ${result.call.toFixed(4)}, media ${result.media.toFixed(4)}, states "${result.states}", gaps at ms [${missing}]`);
+    if (events.includes('DBG')) console.log(events);
     if (!ok) failures.push(`${name}, expected ${JSON.stringify(expected)}, events ${events}`);
   };
 
@@ -125,7 +126,7 @@ async function testSound() {
       return;
     }
     await scenario('only media', { call: false, media: true, states: '' }, { players: [['media', MEDIA]] });
-    await scenario('only a call', { call: true, media: false, states: 'sent' }, { players: [['call', CALL]], milliseconds: 12000 });
+    await scenario('only a call', { call: true, media: false, states: 'sent' }, { players: [['call', CALL]], milliseconds: 90000 }); // TEMP
     await scenario('call and media', { call: true, media: true, states: 'sent' }, { players: both });
     await scenario('call at low volume', { call: true, media: true, states: 'sent' }, { players: both, volume: '-30' });
     await scenario('call ends', { call: false, media: true, states: 'sent none' }, {

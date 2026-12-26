@@ -49,6 +49,8 @@ class DeviceRecorder {
   std::array<float, 20> recentPeaks_{};
   size_t packets_ = 0;
   std::vector<float> queue_;
+  size_t target_ = 0;      // Frames to keep queued. Grows on a device that delivers unevenly.
+  ULONGLONG emptied_ = 0;  // When the queue ran dry, until sound comes again.
   bool playing_ = false;
   std::atomic<ULONGLONG> lastSound_{0};
 };

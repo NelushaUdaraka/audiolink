@@ -22,9 +22,13 @@ constexpr ULONGLONG kRecentMs = 300;
 // How long a device may stay silent during a call before it counts as muted.
 constexpr ULONGLONG kMutedMs = 1500;
 
-constexpr size_t kQueueTarget = kSampleRate / 50;  // 20 ms
-constexpr size_t kQueueLimit = kSampleRate / 10;   // 100 ms
-constexpr size_t kQueueSlack = kSampleRate / 100;  // 10 ms
+constexpr size_t kQueueStart = kSampleRate * 3 / 100;  // 30 ms
+constexpr size_t kQueueStep = kSampleRate / 100;       // 10 ms
+constexpr size_t kQueueMost = kSampleRate * 8 / 100;   // 80 ms
+constexpr size_t kQueueLimit = kSampleRate * 3 / 20;   // 150 ms
+// Sound that comes back this soon was late, not over.
+constexpr ULONGLONG kLateMs = 200;
+constexpr size_t kQueueSlack = kSampleRate / 100;      // 10 ms
 constexpr float kMaxGainDb = 70;
 
 bool active(IAudioSessionControl* control) {
@@ -77,6 +81,7 @@ std::shared_ptr<DeviceRecorder> DeviceRecorder::open(IMMDevice* device) {
     recorder->volume_ = volume;
   if (recorder->volume_) device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr,
                                           reinterpret_cast<void**>(recorder->meter_.GetAddressOf()));
+  recorder->target_ = kQueueStart;
   recorder->recentGains_.fill(recorder->volumeGain());
   return recorder;
 }
@@ -123,23 +128,29 @@ bool DeviceRecorder::addTo(float* mix, UINT32 frames) {
 
   size_t queued = queue_.size() / kChannels;
   if (queued > kQueueLimit) {
-    queue_.erase(queue_.begin(), queue_.end() - static_cast<std::ptrdiff_t>(kQueueTarget * kChannels));
-    queued = kQueueTarget;
+    queue_.erase(queue_.begin(), queue_.end() - static_cast<std::ptrdiff_t>(target_ * kChannels));
+    queued = target_;
   }
   if (!playing_) {
-    if (queued < kQueueTarget + frames) return true;
-    queue_.erase(queue_.begin(), queue_.end() - static_cast<std::ptrdiff_t>((kQueueTarget + frames) * kChannels));
-    queued = kQueueTarget + frames;
+    if (queued > 0 && emptied_ != 0) {
+      if (GetTickCount64() - emptied_ < kLateMs) target_ = std::min(target_ + kQueueStep, kQueueMost);
+      fprintf(stderr, "DBG late, target %zu\n", target_);
+      emptied_ = 0;
+    }
+    if (queued < target_ + frames) return true;
+    queue_.erase(queue_.begin(), queue_.end() - static_cast<std::ptrdiff_t>((target_ + frames) * kChannels));
+    queued = target_ + frames;
   }
 
   // The device has its own clock. Taking one frame more or less now and then
   // keeps the queue level, and stretching the rest over it is not audible.
   size_t take = frames;
-  if (queued > kQueueTarget + frames + kQueueSlack) take++;
-  else if (queued + kQueueSlack < kQueueTarget + frames && take > 1) take--;
+  if (queued > target_ + frames + kQueueSlack) take++;
+  else if (queued + kQueueSlack < target_ + frames && take > 1) take--;
   playing_ = queued > take;
   if (!playing_) {  // Nothing plays on this device right now.
     queue_.clear();
+    emptied_ = GetTickCount64();
     return true;
   }
 

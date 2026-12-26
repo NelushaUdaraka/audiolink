@@ -59,7 +59,7 @@ int wmain(int argc, wchar_t** argv) {
   WAVEFORMATEX format{WAVE_FORMAT_IEEE_FLOAT, 2, 48000, 48000 * 8, 8, 32, 0};
   check(client->Initialize(AUDCLNT_SHAREMODE_SHARED,
                            AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-                           100 * 10000, 0, &format, nullptr), "initialize");
+                           300 * 10000, 0, &format, nullptr), "initialize");
   ComPtr<IAudioRenderClient> writer;
   UINT32 size = 0;
   check(client->GetBufferSize(&size), "size");
@@ -71,6 +71,7 @@ int wmain(int argc, wchar_t** argv) {
   for (;;) {  // Until the test ends this process.
     UINT32 queued = 0;
     check(client->GetCurrentPadding(&queued), "padding");
+    if (queued == 0 && phase > 0) std::fprintf(stderr, "tone: this machine was too slow, the test sound has a gap\n");
     if (const UINT32 frames = size - queued) {
       BYTE* data = nullptr;
       check(writer->GetBuffer(frames, &data), "buffer");
