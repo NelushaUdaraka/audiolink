@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-26
+
+### Fixed
+- PC Link's latency stays below 200 ms, and mostly near its normal value, after the sending PC stalls for a moment, for example when a Teams call starts. AudioLink skips the late sound instead of playing it all with a delay
+
 ## [0.20.0] - 2026-12-26
 
 ### Added

@@ -5,6 +5,15 @@ import { PCM_PORT_MESSAGE, type MediaSignal, type Role } from '../../pclink-type
 
 const CONNECT_TIMEOUT_MS = 10_000;
 
+/**
+ * Most packets of 10 ms that may wait to be played, the lowest that Chromium
+ * accepts. After a longer stall on the other PC it drops the late sound.
+ * Otherwise the delay would grow by the whole stall and take seconds to come
+ * back. Chromium only knows this option when the page has
+ * the RtcAudioJitterBufferMaxPackets feature; see page.ts.
+ */
+const MOST_WAITING_PACKETS = 20;
+
 export interface SessionOptions {
   session: number;
   role: Role;
@@ -31,7 +40,10 @@ export interface SessionStats {
 /** One two-way audio connection. A role swap or reconnect makes a new one. */
 export class MediaSession {
   private readonly options: SessionOptions;
-  private readonly connection = new RTCPeerConnection({ iceServers: [] });
+  private readonly connection = new RTCPeerConnection({
+    iceServers: [],
+    rtcAudioJitterBufferMaxPackets: MOST_WAITING_PACKETS,
+  } as RTCConfiguration);
   private readonly cleanup: (() => void)[] = [];
   private readonly earlyCandidates: RTCIceCandidateInit[] = [];
   private sender: RTCRtpSender | null = null;
