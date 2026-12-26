@@ -123,7 +123,6 @@ bool DeviceRecorder::addTo(float* mix, UINT32 frames) {
 
   size_t queued = queue_.size() / kChannels;
   if (queued > kQueueLimit) {
-    fprintf(stderr, "DBG overflow at %llu queued %zu\n", GetTickCount64(), queued);
     queue_.erase(queue_.begin(), queue_.end() - static_cast<std::ptrdiff_t>(kQueueTarget * kChannels));
     queued = kQueueTarget;
   }
@@ -140,7 +139,6 @@ bool DeviceRecorder::addTo(float* mix, UINT32 frames) {
   else if (queued + kQueueSlack < kQueueTarget + frames && take > 1) take--;
   playing_ = queued > take;
   if (!playing_) {  // Nothing plays on this device right now.
-    fprintf(stderr, "DBG empty at %llu queued %zu\n", GetTickCount64(), queued);
     queue_.clear();
     return true;
   }

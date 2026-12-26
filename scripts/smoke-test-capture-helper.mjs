@@ -63,18 +63,26 @@ async function testSound() {
   };
   const setVolume = (value) => console.log(execFileSync(tone, ['volume', value], { encoding: 'utf8' }).trim());
 
-  /** Level of one frequency in the last second. */
+  /**
+   * Level of one frequency in the last second, as the average of 50 ms parts.
+   * The helper corrects for clock drift by a speed change of 0.2%, which one
+   * long measurement would take for a lower level.
+   */
+  const PART = 2400;
   const level = (data, frequency) => {
-    const frames = Math.min(48000, Math.floor(data.length / 4));
-    const first = Math.floor(data.length / 4) - frames;
-    let re = 0;
-    let im = 0;
-    for (let i = 0; i < frames; i++) {
-      const sample = data.readInt16LE((first + i) * 4) / 32768;
-      re += sample * Math.cos((2 * Math.PI * frequency * i) / 48000);
-      im += sample * Math.sin((2 * Math.PI * frequency * i) / 48000);
+    let sum = 0;
+    for (let part = 1; part <= 20; part++) {
+      const first = Math.floor(data.length / 4) - part * PART;
+      let re = 0;
+      let im = 0;
+      for (let i = 0; i < PART; i++) {
+        const sample = data.readInt16LE((first + i) * 4) / 32768;
+        re += sample * Math.cos((2 * Math.PI * frequency * i) / 48000);
+        im += sample * Math.sin((2 * Math.PI * frequency * i) / 48000);
+      }
+      sum += (2 * Math.hypot(re, im)) / PART;
     }
-    return (2 * Math.hypot(re, im)) / Math.max(frames, 1);
+    return sum / 20;
   };
 
   /** Gaps in a tone: the 10 ms parts, after its first two seconds, that are far too quiet. */
@@ -103,25 +111,21 @@ async function testSound() {
     const states = [...events.matchAll(/"state":"(\w+)"/g)].map(([, state]) => state);
     const result = { call: level(data, CALL), media: level(data, MEDIA), states: states.join(' ') };
     const near = (value, wanted) => (wanted ? Math.abs(value / PLAYED - 1) < 0.15 : value < 0.002);
-    const ok = code === 0 && near(result.call, expected.call) && near(result.media, expected.media) && result.states === expected.states;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: call ${result.call.toFixed(4)}, media ${result.media.toFixed(4)}, states "${result.states}", ${data.length} bytes`);
-    console.log(`DBG gaps at ms ${gaps(data).join(' ')}\n${events}`);
+    const missing = expected.call || expected.media ? gaps(data) : [];
+    const ok = code === 0 && missing.length === 0 && near(result.call, expected.call) && near(result.media, expected.media) && result.states === expected.states;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: call ${result.call.toFixed(4)}, media ${result.media.toFixed(4)}, states "${result.states}", gaps at ms [${missing}]`);
     if (!ok) failures.push(`${name}, expected ${JSON.stringify(expected)}, events ${events}`);
   };
 
   try {
     const both = [['call', CALL], ['media', MEDIA]];
-    for (let i = 0; i < 2; i++) {
-      await scenario('long media', { call: false, media: true, states: '' }, { players: [['media', MEDIA]], milliseconds: 15000 });
-      await scenario('long call', { call: true, media: false, states: 'sent' }, { players: [['call', CALL]], milliseconds: 15000 });
-    }
     if (process.argv.includes('--silent')) {
       // The other sound must keep coming, and the user must get to know why the call does not.
       await scenario('call on a silent device', { call: false, media: true, states: 'muted' }, { players: both });
       return;
     }
     await scenario('only media', { call: false, media: true, states: '' }, { players: [['media', MEDIA]] });
-    await scenario('only a call', { call: true, media: false, states: 'sent' }, { players: [['call', CALL]] });
+    await scenario('only a call', { call: true, media: false, states: 'sent' }, { players: [['call', CALL]], milliseconds: 12000 });
     await scenario('call and media', { call: true, media: true, states: 'sent' }, { players: both });
     await scenario('call at low volume', { call: true, media: true, states: 'sent' }, { players: both, volume: '-30' });
     await scenario('call ends', { call: false, media: true, states: 'sent none' }, {
