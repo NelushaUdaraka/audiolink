@@ -120,6 +120,8 @@ async function testSound() {
 
   try {
     const both = [['call', CALL], ['media', MEDIA]];
+    for (let i = 0; i < 10; i++) await scenario('DBG call', { call: true, media: false, states: 'sent' }, { players: [['call', CALL]], milliseconds: 7000 });
+    if (failures.length >= 0) return;
     if (process.argv.includes('--silent')) {
       // The other sound must keep coming, and the user must get to know why the call does not.
       await scenario('call on a silent device', { call: false, media: true, states: 'muted' }, { players: both });

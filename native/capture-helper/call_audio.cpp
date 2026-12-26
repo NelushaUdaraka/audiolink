@@ -102,6 +102,14 @@ bool DeviceRecorder::read() {
     hr = stream_.reader->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
     if (FAILED(hr)) break;
     const size_t samples = static_cast<size_t>(frames) * kChannels;
+    {  // DBG
+      static bool was = false;
+      const auto* f = reinterpret_cast<const float*>(data);
+      float m = 0;
+      if (!(flags & 2)) for (size_t i = 0; i < samples; i++) m = std::max(m, std::fabs(f[i]));
+      if ((flags & 1) || (m < 0.1f) != was) fprintf(stderr, "DBG packet %u flags %lu peak %.3f queued %zu at out %zu\n", frames, flags, m, queue_.size() / 2, packets_);
+      was = m < 0.1f;
+    }
     if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
       queue_.insert(queue_.end(), samples, 0.0f);
     } else {
@@ -377,6 +385,13 @@ void CallAudio::mixInto(int16_t* packet, UINT32 frames) {
     for (const auto& entry : recorders_) recorders.push_back(entry.second);
   }
   const float from = level_;
+  static size_t out = 0;  // DBG
+  static size_t count = 0;
+  if (recorders.size() != count) fprintf(stderr, "DBG recorders %zu at ms %zu\n", count = recorders.size(), out / 48);
+  static ULONGLONG lastMix = GetTickCount64();
+  if (GetTickCount64() - lastMix > 40) fprintf(stderr, "DBG stall %llu at ms %zu\n", GetTickCount64() - lastMix, out / 48);
+  lastMix = GetTickCount64();
+  out += frames;
   level_ = useDevices_ && !recorders.empty() ? 1.0f : 0.0f;
   // The devices are let go when the call ends, but still have to fade out.
   if (recorders.empty() && from > 0) recorders = lastRecorders_;
