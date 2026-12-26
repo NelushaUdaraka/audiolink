@@ -91,13 +91,13 @@ try {
   await expect('an app without its device is heard', () => router.app().volume > 0, router.app);
 
   console.log('An output is unplugged and comes back');
-  const power = (verb) => execFileSync('powershell', ['-NoProfile', '-Command', `${verb}-PnpDevice -Confirm:$false -InstanceId 'SWD\\MMDEVAPI\\${second}'`], { stdio: 'inherit' });
   const connected = () => router.seen.devices.outputs.some(({ id }) => id === second);
   router.send(input, cable(second, 0.4), 'apply');
   await expect('plays there', () => router.app().output === second && near(router.app().volume, 0.4), router.app);
-  power('Disable');
-  await expect('plays on the Windows default without it', () => !connected() && router.app()?.output === first, router.app, 10000);
-  power('Enable');
+  execFileSync(tone, ['disable', second]);
+  await expect('Windows removes the output', () => !connected(), () => router.seen.devices.outputs.length);
+  await expect('plays on the Windows default without it', () => router.app()?.output === first, router.app, 10000);
+  execFileSync(tone, ['enable', second]);
   await expect('plays there again by itself', () => connected() && router.app()?.output === second && near(router.app().volume, 0.4), router.app, 10000);
 
   console.log('AudioLink closes');
