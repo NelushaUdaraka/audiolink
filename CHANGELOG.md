@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Settings shows the installed version and has a **Check for updates** button, which also works with automatic updates off
+
 ## [0.17.0] - 2026-12-26
 
 ### Added

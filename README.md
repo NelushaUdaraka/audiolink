@@ -67,7 +67,7 @@ Either PC can change every setting. The audio keeps running when you go back to 
 - **Opacity**: Adjust window transparency (20%–100%).
 - **Close to tray**: Keep AudioLink running in the system tray when the window is closed.
 - **Global Hotkeys**: Bind system-wide shortcuts for mute, volume up/down, and disconnect.
-- **Auto-Update**: Toggle automatic update checks (enabled by default).
+- **Auto-Update**: Toggle automatic update checks (enabled by default), or click **Check for updates** to look for a new release now.
 - **Export / Import**: Back up and restore all settings as a JSON file.
 
 ## 🚀 Development
