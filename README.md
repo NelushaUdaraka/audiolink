@@ -58,7 +58,7 @@ PC Link sends game audio from a Gaming PC to a Streaming PC and brings the micro
 1. Click **PC Link** on both PCs.
 2. On one PC, click **Connect** next to the other PC. The first time, click **Allow** on the other one.
 3. Use the arrows between the PC names if the Gaming PC and Streaming PC are the wrong way around.
-4. Choose what to send: all audio, the foreground app, or one app. Then choose where it plays.
+4. Choose what to send: all audio, the foreground app, one app, everything that an output device plays, or an input device such as a microphone or line-in. Then choose where it plays.
 5. For game chat and calls, install [VB-CABLE](https://vb-audio.com/Cable/) on the Gaming PC and choose **CABLE Input** as the mic output device in PC Link. Then pick **CABLE Output** as the microphone in the game or call app. Other virtual cables work too. VB-CABLE is donationware by VB-Audio, all participations are welcome.
 
 To take Teams calls from a laptop on your PC, make the laptop the Gaming PC and choose **All audio**. In Teams on the laptop, keep your normal speaker and pick **CABLE Output** as the microphone. Turn the laptop's volume down if you like, but do not mute it, because Windows then leaves nothing of the call to send.

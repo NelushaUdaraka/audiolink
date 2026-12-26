@@ -1,7 +1,7 @@
 import '../styles/base.css';
 import './app.css';
 import { AudioEngine, type EngineStatus } from './audioEngine';
-import { Dropdown } from './dropdown';
+import { Dropdown, type DropdownOption } from './dropdown';
 import { appIcon, micIcon, networkIcon, pcIcon, roleIcons, speakerIcon } from './icons';
 import { isVirtual, MIC_OUTPUT_OFF, micOutput } from './micOutput';
 import { addLatency, drawLatencyChart, latencyLevel, latencySummary, redrawLatencyChart } from '../latencyChart';
@@ -41,14 +41,36 @@ const FOREGROUND: SourceChoice = { kind: 'foreground' };
 
 function showSource(info: PcInfo | null, disabled: boolean): void {
   const app = (path: string, title: string): string => JSON.stringify({ kind: 'app', path, title });
-  const options = [
+  const device = (id: string, label: string): string => JSON.stringify({ kind: 'device', id, label });
+  const devices = (input: boolean): DropdownOption[] =>
+    (info?.sourceDevices ?? [])
+      .filter((entry) => entry.input === input)
+      .map(({ id, label }) => ({
+        value: device(id, label),
+        label,
+        icon: input ? micIcon : speakerIcon,
+        group: input ? 'Input devices' : 'Output devices',
+      }));
+  const options: DropdownOption[] = [
     { value: JSON.stringify(ALL), label: 'All audio' },
     { value: JSON.stringify(FOREGROUND), label: 'Foreground app' },
-    ...(info?.apps ?? []).map(({ path, title, icon }) => ({ value: app(path, title), label: title, image: icon })),
+    ...(info?.apps ?? []).map(({ path, title, icon }) => ({
+      value: app(path, title),
+      label: title,
+      image: icon,
+      group: 'Apps',
+    })),
+    ...devices(false),
+    ...devices(true),
   ];
   const chosen = info?.source ?? ALL;
-  const value = chosen.kind === 'app' ? app(chosen.path, chosen.title) : JSON.stringify(chosen);
-  source.update(options, value, chosen.kind === 'app' ? chosen.title : '', disabled);
+  if (chosen.kind === 'app') source.update(options, app(chosen.path, chosen.title), chosen.title, disabled);
+  else if (chosen.kind === 'device') {
+    // Windows lets people rename a device, but its id stays.
+    const label = info?.sourceDevices.find(({ id }) => id === chosen.id)?.label ?? chosen.label;
+    source.update(options, device(chosen.id, label), label, disabled);
+  }
+  else source.update(options, JSON.stringify(chosen), '', disabled);
 }
 
 function showDevice(dropdown: Dropdown, devices: DeviceOption[], id: string, disabled: boolean): void {

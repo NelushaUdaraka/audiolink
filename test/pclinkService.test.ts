@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { WebSocket } from 'ws';
+import { linkMessage, sentMessage } from '../src/main/pclink/messages.ts';
 import { PcLinkService } from '../src/main/pclink/service.ts';
 import type { MediaSignal, PcLinkSettings, PcLinkView } from '../src/pclink-types.ts';
 
@@ -88,6 +89,14 @@ test('either PC changes settings on the PC that owns them', async () => {
     [b.view().local, a.view().remote!].every((info) => info.source.kind === 'app') &&
     [a.view().local, b.view().remote!].every((info) => info.outputId === 'headset' && info.micId === 'usb'));
   assert.deepEqual(b.settings.source, game);
+
+  const device = { kind: 'device', id: '{0.0.0.00000000}.{1}', label: 'Music (Virtual Audio)' } as const;
+  b.service.report({ sourceDevices: [{ id: device.id, label: device.label, input: false }] });
+  a.service.choose({ source: device });
+  await until('the device is chosen', () => a.view().remote!.source.kind === 'device');
+  assert.deepEqual(b.settings.source, device);
+  assert.deepEqual(a.view().remote!.source, device);
+  assert.deepEqual(a.view().remote!.sourceDevices, [{ id: device.id, label: device.label, input: false }]);
   assert.equal(a.settings.outputId, 'headset');
   a.service.choose({ micOutputId: 'cable' });
   await until('both see where the microphone plays', () =>
@@ -195,4 +204,11 @@ test('PCs on the same network find each other', async () => {
   assert.deepEqual(a.view().peers.map(({ id, name, paired }) => ({ id, name, paired })), [{ id: 'b', name: 'B', paired: false }]);
   a.service.connect('b');
   await until('B is asked', () => b.view().pairRequest === 'A');
+});
+
+test('older versions take a device for all audio', () => {
+  const source = { kind: 'device', id: 'x', label: 'Speakers' } as const;
+  const sent = sentMessage({ t: 'choose', choices: { source } }) as { choices: { source: { kind: string } } };
+  assert.equal(sent.choices.source.kind, 'all');
+  assert.deepEqual(linkMessage(sent), { t: 'choose', choices: { source } });
 });

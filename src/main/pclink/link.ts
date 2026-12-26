@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { WebSocket } from 'ws';
-import { fields, linkMessage, portNumber, PROTOCOL, text, type LinkMessage } from './messages.ts';
+import { fields, linkMessage, portNumber, PROTOCOL, sentMessage, text, type LinkMessage } from './messages.ts';
 import { createEphemeral, pairingKey, SecureChannel, sharedSecret } from './secureChannel.ts';
 
 const HANDSHAKE_MS = 8000;
@@ -79,7 +79,7 @@ export class Link {
   }
 
   send(message: LinkMessage): void {
-    if (this.channel && this.socket.readyState === WebSocket.OPEN) this.socket.send(this.channel.seal(message));
+    if (this.channel && this.socket.readyState === WebSocket.OPEN) this.socket.send(this.channel.seal(sentMessage(message)));
   }
 
   /** Ends the link on purpose, so the other PC does not reconnect. */

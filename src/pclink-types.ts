@@ -13,12 +13,22 @@ export interface OpenApp {
 export type SourceChoice =
   | { kind: 'all' }
   | { kind: 'foreground' }
-  | { kind: 'app'; path: string; title: string };
+  | { kind: 'app'; path: string; title: string }
+  | DeviceSource;
+
+/** Everything that an output device plays, or what an input device hears. */
+export interface DeviceSource {
+  kind: 'device';
+  id: string;
+  /** Names the device while it is not connected. */
+  label: string;
+}
 
 export type CaptureTarget =
   | { kind: 'all' }
   | { kind: 'foreground' }
-  | { kind: 'app'; pid: number };
+  | { kind: 'app'; pid: number }
+  | { kind: 'device'; id: string };
 
 /** What happens to call audio that Windows hides from app capture; see call_audio.h. */
 export type CallState = 'none' | 'sent' | 'muted' | 'shared' | 'app';
@@ -26,7 +36,8 @@ export type CallState = 'none' | 'sent' | 'muted' | 'shared' | 'app';
 export type CaptureStatus =
   | { state: 'capturing'; title?: string }
   | { state: 'calls'; calls: CallState }
-  | { state: 'app-closed' }
+  /** The app has closed, or the device is not connected. */
+  | { state: 'source-gone' }
   | { state: 'error'; message: string };
 
 export interface AppOption {
@@ -41,6 +52,11 @@ export interface DeviceOption {
   label: string;
 }
 
+/** A device whose sound can be sent. */
+export interface SourceDevice extends DeviceOption {
+  input: boolean;
+}
+
 /** What a PC tells the other one about itself. Each PC owns its own copy. */
 export interface PcInfo {
   source: SourceChoice;
@@ -49,6 +65,8 @@ export interface PcInfo {
   /** Where the Gaming PC plays the received microphone: a device id, 'off', or empty for VB-CABLE. */
   micOutputId: string;
   apps: AppOption[];
+  /** Empty when that PC has a version that cannot send a device. */
+  sourceDevices: SourceDevice[];
   outputs: DeviceOption[];
   mics: DeviceOption[];
   /** Name games should pick as their microphone, empty when they cannot hear it. */

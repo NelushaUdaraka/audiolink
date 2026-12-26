@@ -3,7 +3,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { FrameAligner, LineReader } from './pcm';
-import type { CallState, CaptureStatus, CaptureTarget, OpenApp } from '../../pclink-types';
+import type { CallState, CaptureStatus, CaptureTarget, OpenApp, SourceDevice } from '../../pclink-types';
 
 export function helperPath(): string {
   if (process.env.AUDIOLINK_CAPTURE_HELPER) return process.env.AUDIOLINK_CAPTURE_HELPER;
@@ -13,14 +13,23 @@ export function helperPath(): string {
   return path.join(folder, 'capture-helper.exe');
 }
 
-/** Open app windows, without AudioLink's own. */
-export async function listOpenApps(): Promise<OpenApp[]> {
-  const { stdout } = await promisify(execFile)(helperPath(), ['list'], {
+async function ask<T>(command: string): Promise<T> {
+  const { stdout } = await promisify(execFile)(helperPath(), [command], {
     encoding: 'utf8',
     timeout: 5000,
     windowsHide: true,
   });
-  return (JSON.parse(stdout) as OpenApp[]).filter((entry) => entry.pid !== process.pid);
+  return JSON.parse(stdout) as T;
+}
+
+/** The connected output and input devices. */
+export function listSourceDevices(): Promise<SourceDevice[]> {
+  return ask<SourceDevice[]>('devices');
+}
+
+/** Open app windows, without AudioLink's own. */
+export async function listOpenApps(): Promise<OpenApp[]> {
+  return (await ask<OpenApp[]>('list')).filter((entry) => entry.pid !== process.pid);
 }
 
 function start(args: string[]): ChildProcessWithoutNullStreams {
@@ -47,6 +56,8 @@ export class AppCapture {
       this.captureProcess(process.pid, 'exclude');
     } else if (source.kind === 'app') {
       this.captureProcess(source.pid, 'include');
+    } else if (source.kind === 'device') {
+      this.run(['--device', source.id]);
     } else {
       this.followForeground();
     }
@@ -84,7 +95,11 @@ export class AppCapture {
   }
 
   private captureProcess(pid: number, mode: 'include' | 'exclude', title?: string): void {
-    const child = start(['capture', '--pid', String(pid), '--mode', mode]);
+    this.run(['--pid', String(pid), '--mode', mode], title);
+  }
+
+  private run(target: string[], title?: string): void {
+    const child = start(['capture', ...target]);
     this.capture = child;
     const aligner = new FrameAligner();
     const lines = new LineReader();
@@ -105,7 +120,7 @@ export class AppCapture {
           this.onStatus({ state: 'calls', calls: event.state });
         } else if (event.event === 'target-exited') {
           reported = true;
-          this.onStatus({ state: 'app-closed' });
+          this.onStatus({ state: 'source-gone' });
         } else if (event.event === 'error') {
           reported = true;
           this.onStatus({ state: 'error', message: `${event.step} failed (${event.hresult})` });

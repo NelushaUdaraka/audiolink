@@ -10,6 +10,11 @@
 //       everything else. Status events go to stderr, one JSON object per line.
 //       Windows leaves call audio (Teams and others) out of this capture;
 //       call_audio.h explains how "exclude" gets it back.
+//   capture-helper devices
+//       Prints the output and recording devices as one JSON array on stdout.
+//   capture-helper capture --device ID
+//       Writes what this output device plays, or this recording device hears.
+//       "target-exited" says that the device is not connected.
 //   capture-helper route --journal FILE [--ignore PROGRAM]
 //       Routes apps and microphones to output devices. router.h has the details.
 //
@@ -19,11 +24,14 @@
 #include <windows.h>
 
 #include "app_windows.h"
+#include "audio_sessions.h"
 #include "call_audio.h"
 #include "loopback.h"
 #include "output.h"
 #include "router.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cwchar>
 #include <string>
@@ -63,6 +71,23 @@ int listApps() {
     if (pid == 0) continue;
     if (json.size() > 1) json += ',';
     json += describeWindow(window, pid);
+  }
+  return writeLine(STD_OUTPUT_HANDLE, json + "]") ? 0 : 1;
+}
+
+int listDevices() {
+  HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  if (FAILED(hr)) return fail("com", hr);
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator));
+  if (FAILED(hr)) return fail("enumerator", hr);
+  std::string json = "[";
+  for (const EDataFlow flow : {eRender, eCapture}) {
+    for (const auto& [id, device] : activeDevices(enumerator.Get(), flow)) {
+      if (json.size() > 1) json += ',';
+      json += "{\"id\":" + jsonString(id) + ",\"label\":" + jsonString(deviceName(device.Get())) +
+              ",\"input\":" + (flow == eCapture ? "true" : "false") + "}";
+    }
   }
   return writeLine(STD_OUTPUT_HANDLE, json + "]") ? 0 : 1;
 }
@@ -146,6 +171,47 @@ int capture(DWORD pid, bool include) {
   return 0;
 }
 
+int captureDevice(const std::wstring& id) {
+  HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  if (FAILED(hr)) return fail("com", hr);
+  const auto gone = [] {
+    writeLine(STD_ERROR_HANDLE, "{\"event\":\"target-exited\"}");
+    return 0;
+  };
+  ComPtr<IMMDeviceEnumerator> enumerator;
+  hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator));
+  if (FAILED(hr)) return fail("enumerator", hr);
+  ComPtr<IMMDevice> device;
+  ComPtr<IMMEndpoint> endpoint;
+  DWORD state = 0;
+  EDataFlow flow = eRender;
+  if (FAILED(enumerator->GetDevice(id.c_str(), &device)) || FAILED(device->GetState(&state)) ||
+      state != DEVICE_STATE_ACTIVE || FAILED(device.As(&endpoint)) || FAILED(endpoint->GetDataFlow(&flow)))
+    return gone();
+
+  const auto recorder = DeviceRecorder::open(device.Get(), hr, flow == eCapture);
+  if (hr == AUDCLNT_E_DEVICE_INVALIDATED) return gone();
+  if (!recorder) return fail("device", hr);
+  writeLine(STD_ERROR_HANDLE, "{\"event\":\"started\"}");
+
+  const HANDLE stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  stopWhenStdinCloses(stop);
+  const HANDLE events[] = {stop, recorder->ready()};
+  std::vector<float> samples;
+  std::vector<int16_t> packet;
+  // A device that is unplugged stops signalling, so it is also asked now and then.
+  while (WaitForMultipleObjects(2, events, FALSE, 500) != WAIT_OBJECT_0) {
+    if (!recorder->takeAll(samples)) return gone();
+    packet.resize(samples.size());
+    std::transform(samples.begin(), samples.end(), packet.begin(), [](float sample) {
+      return static_cast<int16_t>(std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767.0f));
+    });
+    if (!writeAll(GetStdHandle(STD_OUTPUT_HANDLE), packet.data(), static_cast<DWORD>(packet.size() * sizeof(int16_t))))
+      return 0;  // The app has closed the pipe.
+  }
+  return 0;
+}
+
 int usage() {
   writeLine(STD_ERROR_HANDLE, "{\"event\":\"error\",\"step\":\"arguments\",\"hresult\":\"0x80070057\"}");
   return 2;
@@ -156,16 +222,19 @@ int usage() {
 int wmain(int argc, wchar_t** argv) {
   const std::wstring command = argc > 1 ? argv[1] : L"";
   DWORD pid = 0;
-  std::wstring mode, journal, ignored;
+  std::wstring mode, device, journal, ignored;
   for (int i = 2; i + 1 < argc; i += 2) {
     const std::wstring name = argv[i];
     if (name == L"--pid" || name == L"--ignore-pid") pid = std::wcstoul(argv[i + 1], nullptr, 10);
     if (name == L"--mode") mode = argv[i + 1];
+    if (name == L"--device") device = argv[i + 1];
     if (name == L"--journal") journal = argv[i + 1];
     if (name == L"--ignore") ignored = argv[i + 1];
   }
 
   if (command == L"list") return listApps();
+  if (command == L"devices") return listDevices();
+  if (command == L"capture" && !device.empty()) return captureDevice(device);
   if (command == L"foreground") return watchForeground(pid);
   if (command == L"capture" && pid != 0 && (mode == L"include" || mode == L"exclude"))
     return capture(pid, mode == L"include");
