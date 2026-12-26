@@ -89,6 +89,7 @@ export interface AppSettings {
   autoUpdate?: boolean;
   theme?: 'dark' | 'light';
   minimizeToTray?: boolean;
+  startMinimized?: boolean; // only when Windows starts AudioLink
   volume?: number;          // client volume 0–300
   outputDeviceId?: string;  // client audio output device ID
   windowOpacity?: number;   // window opacity 0.2–1.0
@@ -140,6 +141,10 @@ export interface ElectronAPI {
 
   // Cleanup listeners
   removeAllListeners: (channel: string) => void;
+
+  // Startup. The result is null where AudioLink cannot start with Windows.
+  getStartWithWindows: () => Promise<boolean | null>;
+  setStartWithWindows: (enabled: boolean) => Promise<boolean | null>;
 
   // Tray
   setMinimizeToTray: (enabled: boolean) => Promise<void>;

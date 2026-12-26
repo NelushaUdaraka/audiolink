@@ -29,4 +29,12 @@
       ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" ""
     ${endIf}
   !macroend
+!else
+  !macro customUnInstall
+    ; An update also runs the uninstaller, and then the choice to start with Windows stays.
+    ${ifNot} ${isUpdated}
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.${PRODUCT_NAME}"
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "electron.app.${PRODUCT_NAME}"
+    ${endIf}
+  !macroend
 !endif

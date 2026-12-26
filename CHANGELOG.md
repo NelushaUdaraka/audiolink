@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-26
+
+### Added
+- **Start with Windows** in Settings opens AudioLink when you sign in to Windows
+- **Start minimized** in Settings keeps the window in the tray, or in the taskbar with Close to tray off, when Windows starts AudioLink
+
+### Changed
+- Opening AudioLink while it already runs, for example in the tray, shows the running window instead of starting a second copy
+
 ## [0.18.0] - 2026-12-26
 
 ### Added
