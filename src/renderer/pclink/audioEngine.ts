@@ -1,8 +1,8 @@
 import { MediaSession, type SessionStats } from './mediaSession';
+import { gameMicName, micOutput } from './micOutput';
 import type { DeviceOption, LocalReport, MediaSignal, PcLinkAPI, PcLinkView } from '../../pclink-types';
 
 const RETRY_MS = 1500;
-const VIRTUAL_SPEAKER = 'CABLE Input';
 const VIRTUAL_MIC = 'CABLE Output';
 
 export interface EngineStatus {
@@ -24,7 +24,6 @@ export class AudioEngine {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private outputs: DeviceOption[] = [];
   private mics: DeviceOption[] = [];
-  private virtualSpeaker: string | null = null;
   private activeMic: string | null = null;
   private micFailed = false;
   private reported = '';
@@ -59,7 +58,6 @@ export class AudioEngine {
         .map(({ deviceId, label }) => ({ id: deviceId, label: label || 'Unnamed device' }));
     this.outputs = list('audiooutput');
     this.mics = list('audioinput');
-    this.virtualSpeaker = this.outputs.find(({ label }) => label.startsWith(VIRTUAL_SPEAKER))?.id ?? null;
     this.applyDevices();
   }
 
@@ -138,9 +136,13 @@ export class AudioEngine {
 
   /** Falls back to the Windows default while the chosen device is missing. */
   private wantedSink(): string | null {
-    if (this.view?.role === 'gaming') return this.virtualSpeaker;
+    if (this.view?.role === 'gaming') return this.micOutput()?.id ?? null;
     const chosen = this.view?.local.outputId ?? '';
     return chosen !== 'default' && this.outputs.some(({ id }) => id === chosen) ? chosen : '';
+  }
+
+  private micOutput(): DeviceOption | null {
+    return micOutput({ outputs: this.outputs, micOutputId: this.view?.local.micOutputId ?? '' });
   }
 
   private wantedMic(): string {
@@ -167,9 +169,7 @@ export class AudioEngine {
     const report: LocalReport = {
       outputs: this.outputs,
       mics: this.mics.filter(({ label }) => !label.includes(VIRTUAL_MIC)),
-      virtualMic: this.virtualSpeaker
-        ? (this.mics.find(({ label }) => label.startsWith(VIRTUAL_MIC))?.label ?? VIRTUAL_MIC)
-        : '',
+      virtualMic: gameMicName(this.micOutput(), this.mics),
       outputNotice: missing(local?.outputId, this.outputs) ? 'Device not found. Using the default.' : '',
       micNotice: this.micFailed
         ? 'The microphone cannot be opened (PL-301).'

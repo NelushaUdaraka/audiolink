@@ -42,10 +42,12 @@ export interface PcInfo {
   source: SourceChoice;
   outputId: string;
   micId: string;
+  /** Where the Gaming PC plays the received microphone: a device id, 'off', or empty for VB-CABLE. */
+  micOutputId: string;
   apps: AppOption[];
   outputs: DeviceOption[];
   mics: DeviceOption[];
-  /** Name games should pick as their microphone, empty when not installed. */
+  /** Name games should pick as their microphone, empty when they cannot hear it. */
   virtualMic: string;
   /** Short notice about the source, output or microphone; empty when fine. */
   sourceNotice: string;
@@ -54,7 +56,7 @@ export interface PcInfo {
 }
 
 /** Choices that either PC may change on the PC that owns them. */
-export type PcChoices = Pick<PcInfo, 'source' | 'outputId' | 'micId'>;
+export type PcChoices = Pick<PcInfo, 'source' | 'outputId' | 'micId' | 'micOutputId'>;
 
 /** Settings both PCs must agree on. The PC that accepted the link decides. */
 export interface SharedState {

@@ -97,9 +97,9 @@ export class PcLinkService {
         });
       },
     });
-    const { source, outputId, micId } = this.settings;
+    const { source, outputId, micId, micOutputId } = this.settings;
     this.info = {
-      source, outputId, micId,
+      source, outputId, micId, micOutputId,
       apps: [], outputs: [], mics: [],
       virtualMic: '', sourceNotice: '', outputNotice: '', micNotice: '',
     };
@@ -180,9 +180,9 @@ export class PcLinkService {
 
   /** Output and microphone belong to the Streaming PC, the source to the other. */
   choose(choices: Partial<PcChoices>): void {
-    const { source, ...devices } = choices;
-    const own = this.role === 'gaming' ? (source ? { source } : {}) : devices;
-    const theirs = this.role === 'gaming' ? devices : source ? { source } : {};
+    const { outputId, micId, ...gaming } = choices;
+    const streaming = { ...(outputId !== undefined && { outputId }), ...(micId !== undefined && { micId }) };
+    const [own, theirs] = this.role === 'gaming' ? [gaming, streaming] : [streaming, gaming];
     if (Object.keys(own).length > 0) this.chooseLocal(own);
     if (Object.keys(theirs).length > 0) this.link?.send({ t: 'choose', choices: theirs });
   }

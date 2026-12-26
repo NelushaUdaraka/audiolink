@@ -24,9 +24,8 @@
 
     <main>
       <section class="status">
-        <div id="signal" class="signal" data-bars="0" tabindex="0" aria-describedby="signal-tip">
+        <div id="signal" class="signal" data-bars="0" aria-hidden="true">
           <span></span><span></span><span></span><span></span>
-          <div id="signal-tip" class="tip" role="tooltip"></div>
         </div>
         <div class="status-text" role="status">
           <h1 id="status-title">Not connected</h1>
@@ -77,7 +76,7 @@
 
         <div class="route mic">
           <h2>Microphone
-            <span class="info" tabindex="0" aria-describedby="mic-tip">i<span id="mic-tip" class="tip" role="tooltip">Sends your microphone to the Gaming PC. In the game, pick the device shown here as your microphone.</span></span>
+            <span class="info" tabindex="0" aria-describedby="mic-tip">i<span id="mic-tip" class="tip" role="tooltip">Sends your microphone to a device on the Gaming PC. Games can listen to it through a virtual cable, such as VB-CABLE.</span></span>
           </h2>
           <div class="ends">
             <div class="end" data-owner="streaming">
@@ -89,12 +88,23 @@
               <svg width="26" height="18" viewBox="0 0 26 18" fill="none" stroke="currentColor" stroke-width="2.25"><path d="M1 9h23M16 1.5L24 9l-8 7.5" /></svg>
             </span>
             <div class="end" data-owner="gaming">
-              <span class="label-space"></span>
-              <p id="virtual-mic" class="virtual-mic"></p>
-              <button id="btn-virtual-mic" class="button" hidden>Set up virtual microphone</button>
+              <label id="mic-output-label">Choose mic output device</label>
+              <div id="mic-output" class="dropdown" data-label="mic-output-label"></div>
+              <p id="game-mic" class="end-note"></p>
+              <button id="btn-virtual-mic" class="end-note link" hidden>Games need a virtual cable</button>
             </div>
           </div>
         </div>
+      </section>
+
+      <section id="view-stats" class="panel" hidden>
+        <dl class="stats">
+          <div><dt>Latency</dt><dd id="latency-now">—</dd></div>
+          <div><dt>Ping</dt><dd id="ping-now">—</dd></div>
+          <div><dt>Packet loss</dt><dd id="loss-now">—</dd></div>
+        </dl>
+        <div class="chart-head"><h2>Latency, last 60 seconds</h2><span id="latency-summary" class="latency-summary"></span></div>
+        <div class="latency-chart"><canvas id="latency-canvas" role="img" aria-label="Latency over the last 60 seconds"></canvas></div>
       </section>
 
       <!-- Not connected -->
@@ -150,12 +160,12 @@
     </dialog>
 
     <dialog id="cable-dialog" aria-labelledby="cable-title">
-      <h2 id="cable-title">Set up virtual microphone</h2>
+      <h2 id="cable-title">Use the microphone in games</h2>
       <p id="cable-where"></p>
       <ol>
         <li>Download VB-CABLE from vb-audio.com and unzip it.</li>
         <li>Right-click VBCABLE_Setup_x64 and choose Run as administrator.</li>
-        <li>Restart the PC and open PC Link again.</li>
+        <li>Restart the PC, open PC Link again and choose CABLE Input.</li>
       </ol>
       <p>VB-CABLE is donationware by VB-Audio, all participations are welcome.</p>
       <div class="dialog-buttons">

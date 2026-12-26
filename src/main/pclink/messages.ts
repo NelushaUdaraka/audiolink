@@ -90,6 +90,7 @@ export function pcInfo(value: unknown): PcInfo | null {
     source,
     outputId: text(info.outputId) ?? '',
     micId: text(info.micId) ?? '',
+    micOutputId: text(info.micOutputId) ?? '',
     apps: list(info.apps, appOption),
     outputs: list(info.outputs, device),
     mics: list(info.mics, device),
@@ -106,9 +107,11 @@ export function pcChoices(value: unknown): Partial<PcChoices> {
   const source = sourceChoice(known?.source);
   const outputId = text(known?.outputId);
   const micId = text(known?.micId);
+  const micOutputId = text(known?.micOutputId);
   if (source) choices.source = source;
   if (outputId !== null) choices.outputId = outputId;
   if (micId !== null) choices.micId = micId;
+  if (micOutputId !== null) choices.micOutputId = micOutputId;
   return choices;
 }
 

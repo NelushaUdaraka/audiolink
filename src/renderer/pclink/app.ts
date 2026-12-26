@@ -3,6 +3,8 @@ import './app.css';
 import { AudioEngine, type EngineStatus } from './audioEngine';
 import { Dropdown } from './dropdown';
 import { appIcon, micIcon, networkIcon, pcIcon, roleIcons, speakerIcon } from './icons';
+import { isVirtual, MIC_OUTPUT_OFF, micOutput } from './micOutput';
+import { addLatency, drawLatencyChart, latencyLevel, latencySummary, redrawLatencyChart } from '../latencyChart';
 import type { DeviceOption, PcInfo, PcLinkAPI, PcLinkView, SourceChoice } from '../../pclink-types';
 
 const api = (window as unknown as { pcLink: PcLinkAPI }).pcLink;
@@ -25,6 +27,7 @@ applyTheme();
 
 const output = new Dropdown($('output'), speakerIcon, (outputId) => api.choose({ outputId }));
 const mic = new Dropdown($('mic'), micIcon, (micId) => api.choose({ micId }));
+const micOut = new Dropdown($('mic-output'), speakerIcon, (micOutputId) => api.choose({ micOutputId }));
 const source = new Dropdown(
   $('source'),
   appIcon,
@@ -51,6 +54,26 @@ function showSource(info: PcInfo | null, disabled: boolean): void {
 function showDevice(dropdown: Dropdown, devices: DeviceOption[], id: string, disabled: boolean): void {
   const options = devices.map((device) => ({ value: device.id, label: device.label }));
   dropdown.update(options, id, options.length === 0 ? 'No devices' : 'Default device', disabled);
+}
+
+/** Games only offer microphones, so the notes say which one, or what is missing. */
+function showMicOutput(gaming: PcInfo | null, disabled: boolean): void {
+  const outputs = gaming?.outputs ?? [];
+  const device = gaming && micOutput(gaming);
+  const missing = !device && outputs.length > 0 && gaming?.micOutputId !== '' && gaming?.micOutputId !== MIC_OUTPUT_OFF;
+  micOut.update(
+    outputs.length === 0
+      ? []
+      : [{ value: MIC_OUTPUT_OFF, label: 'Off' }, ...outputs.map(({ id, label }) => ({ value: id, label }))],
+    device?.id ?? (missing ? gaming!.micOutputId : MIC_OUTPUT_OFF),
+    missing ? 'Device not found' : 'No devices',
+    disabled
+  );
+  const gameMic = gaming?.virtualMic ?? '';
+  text('game-mic', gameMic && `Game mic: ${gameMic.replace(/ \(.*/, '')}`);
+  $('game-mic').title = gameMic;
+  $('btn-virtual-mic').hidden =
+    outputs.length === 0 || (device ? isVirtual(device.label) : outputs.some(({ label }) => isVirtual(label)));
 }
 
 // ─── Drawing ──────────────────────────────────────────────────────────────────
@@ -100,17 +123,28 @@ function showStatus(): void {
   const signal = $('signal');
   signal.dataset.bars = String(bars());
   signal.classList.toggle('busy', phase !== 'idle' && !(phase === 'connected' && status.audioConnected));
+}
+
+const latencyHistory: number[] = [];
+let lastStats: EngineStatus['stats'] = null;
+
+function showStats(): void {
   const { stats } = status;
-  text(
-    'signal-tip',
-    phase === 'connected' && stats
-      ? [
-          `Latency ${Math.round(stats.bufferMs + stats.pingMs / 2)} ms`,
-          `Ping ${stats.pingMs < 1 ? 'under 1' : Math.round(stats.pingMs)} ms`,
-          `Packet loss ${stats.lossPercent.toFixed(1)}%`,
-        ].join('\n')
-      : ''
-  );
+  if (view.phase !== 'connected') latencyHistory.length = 0;
+  else if (stats && stats !== lastStats) addLatency(latencyHistory, Math.round(stats.bufferMs + stats.pingMs / 2));
+  lastStats = stats;
+
+  const latency = stats ? latencyHistory.at(-1) : undefined;
+  text('latency-now', latency === undefined ? '—' : `${latency} ms`);
+  $('latency-now').dataset.level = latency === undefined ? '' : latencyLevel(latency);
+  text('ping-now', !stats ? '—' : stats.pingMs < 1 ? 'under 1 ms' : `${Math.round(stats.pingMs)} ms`);
+  text('loss-now', stats ? `${stats.lossPercent.toFixed(1)}%` : '—');
+  text('latency-summary', latencyHistory.length > 0 ? latencySummary(latencyHistory) : '');
+  drawChart();
+}
+
+function drawChart(): void {
+  drawLatencyChart($<HTMLCanvasElement>('latency-canvas'), latencyHistory);
 }
 
 function showLink(): void {
@@ -143,15 +177,12 @@ function showLink(): void {
   text('source-notice', gaming?.sourceNotice ?? '');
   for (const id of ['output-notice', 'mic-notice', 'source-notice']) $(id).title = $(id).textContent ?? '';
 
-  text('virtual-mic', gaming?.virtualMic ?? '');
-  $('virtual-mic').title = gaming?.virtualMic ?? '';
-  $('virtual-mic').hidden = !gaming?.virtualMic;
-  $('btn-virtual-mic').hidden = !gaming || gaming.virtualMic !== '';
+  showMicOutput(gaming, locked);
   text(
     'cable-where',
     role === 'gaming'
-      ? 'Games need a microphone they can select. Do this on this PC.'
-      : `Games need a microphone they can select. Do this on ${view.remoteName}.`
+      ? 'Games can only listen to a microphone device. VB-CABLE adds one to this PC.'
+      : `Games can only listen to a microphone device. VB-CABLE adds one to ${view.remoteName}.`
   );
 }
 
@@ -235,11 +266,13 @@ function draw(): void {
   const linked = view.phase === 'connected' || view.phase === 'reconnecting';
   $('view-settings').hidden = !settingsOpen;
   $('view-link').hidden = settingsOpen || !linked;
+  $('view-stats').hidden = settingsOpen || view.phase !== 'connected';
   $('view-find').hidden = settingsOpen || linked;
   $('btn-settings').setAttribute('aria-pressed', String(settingsOpen));
   $('notice').hidden = view.error === null;
   text('notice-text', view.error ? `${view.error.message} (${view.error.code})` : '');
   showStatus();
+  showStats();
   showLink();
   showFind();
   showSettings();
@@ -285,6 +318,8 @@ $('discovery-port').addEventListener('change', () => {
 });
 
 // ─── Start ────────────────────────────────────────────────────────────────────
+
+redrawLatencyChart($('latency-canvas'), drawChart);
 
 const engine = new AudioEngine(api, (next) => {
   status = next;

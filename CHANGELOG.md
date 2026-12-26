@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-26
+
+### Added
+- PC Link shows the live latency, ping and packet loss, with a chart of the last 60 seconds
+
+### Changed
+- In PC Link, a device selector on the Gaming PC sets where the microphone plays. It replaces the "Set up virtual microphone" button, and works with any output device or virtual cable
+- The other PC can change that device too, when both PCs have this version
+
 ## [0.16.0] - 2026-12-25
 
 ### Added
@@ -112,7 +121,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - NSIS-based Windows installer with per-user install support
 - Compact translucent UI with Server, Client, and Broadcast modes
 
-[Unreleased]: https://github.com/NelushaUdaraka/audiolink/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/NelushaUdaraka/audiolink/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/NelushaUdaraka/audiolink/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/NelushaUdaraka/audiolink/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.2...v0.15.0
 [0.14.2]: https://github.com/NelushaUdaraka/audiolink/compare/v0.14.1...v0.14.2
