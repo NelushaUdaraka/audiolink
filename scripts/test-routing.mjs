@@ -3,7 +3,7 @@
  * only, and it needs the outputs and the microphone of VB-CABLE. That card
  * plays on one output at a time, so copies are tested with the microphone.
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -77,6 +77,10 @@ try {
   await expect('main cable at full volume', () => near(router.cable('a', first), PLAYED) && near(router.app().volume, 1), () => router.cable('a', first));
   router.send(input, cable(first, 0.3), 'apply');
   await expect('main cable at 30%', () => near(router.cable('a', first), 0.3 * PLAYED) && near(router.app().volume, 0.3), () => router.cable('a', first));
+  const loud = start(tone, ['follow', '700', '1']);
+  await wait(2000);
+  await expect('another process of the app gets the same volume', () => near(router.cable('a', first), 0.3 * PLAYED), () => router.cable('a', first));
+  loud.kill();
   router.send(input, cable(second, 0.5), 'apply');
   await expect('moves to the second output', () => router.app().output === second && router.state('a') === 'ok', router.app);
   router.send(input, cable(second, 0.5, 1), cable(first, 0.5), 'apply');
@@ -85,6 +89,16 @@ try {
   await expect('an app without cables is silent', () => router.app().volume === 0, router.app);
   router.send(input, cable('missing', 1), 'apply');
   await expect('an app without its device is heard', () => router.app().volume > 0, router.app);
+
+  console.log('An output is unplugged and comes back');
+  const power = (verb) => execFileSync('powershell', ['-NoProfile', '-Command', `${verb}-PnpDevice -Confirm:$false -InstanceId 'SWD\\MMDEVAPI\\${second}'`], { stdio: 'inherit' });
+  const connected = () => router.seen.devices.outputs.some(({ id }) => id === second);
+  router.send(input, cable(second, 0.4), 'apply');
+  await expect('plays there', () => router.app().output === second && near(router.app().volume, 0.4), router.app);
+  power('Disable');
+  await expect('plays on the Windows default without it', () => !connected() && router.app()?.output === first, router.app, 10000);
+  power('Enable');
+  await expect('plays there again by itself', () => connected() && router.app()?.output === second && near(router.app().volume, 0.4), router.app, 10000);
 
   console.log('AudioLink closes');
   router.send(input, cable(second, 0.4), 'apply');
@@ -116,7 +130,9 @@ try {
   await expect('says that it closed', () => router.state('a') === 'not-running', () => router.seen.state);
 
   console.log('A microphone, which hears the output that it plays on');
-  app = start(tone, ['media', '1000']);
+  app = start(tone, ['follow', '1000']);
+  router.send('apply');
+  await expect('the app is back on its own output', () => router.app()?.output === first, router.app);
   router.send('levels\t1', `input\tm\tmic\t${microphone}`, cable(first, 0.5, 0, 'm'), 'apply');
   await expect('plays', () => router.cable('m', first) > 0.05, () => [router.cable('m', first), router.seen.state]);
   router.send(`input\tm\tmic\t${microphone}`, cable(first, 0.5, 1, 'm'), 'apply');

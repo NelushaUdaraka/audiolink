@@ -1,4 +1,4 @@
-import { app } from 'electron';
+import { appIcon } from '../appIcon';
 import { AppCapture, listOpenApps } from './captureHelper';
 import type { AppOption, CallState, OpenApp, SourceChoice } from '../../pclink-types';
 
@@ -73,21 +73,6 @@ function findApp(apps: OpenApp[], { path, title }: { path: string; title: string
   const sameProgram = apps.filter((entry) => entry.path === path);
   const sameTitle = sameProgram.find((entry) => entry.title === title);
   return sameTitle ?? (path === '' ? undefined : sameProgram[0]);
-}
-
-const icons = new Map<string, string>();
-
-async function appIcon(path: string): Promise<string> {
-  if (path === '') return '';
-  let icon = icons.get(path);
-  if (icon === undefined) {
-    icon = await app.getFileIcon(path, { size: 'normal' }).then(
-      (image) => (image.isEmpty() ? '' : image.resize({ width: 32, height: 32 }).toDataURL()),
-      () => ''
-    );
-    icons.set(path, icon);
-  }
-  return icon;
 }
 
 /** One entry for each open window, with its program's icon. */

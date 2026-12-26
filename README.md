@@ -14,6 +14,7 @@ Grab the latest Windows installer from the [Releases](https://github.com/Nelusha
 
 - **🚀 Ultra-Low Latency**: Powered by WebRTC DataChannels and the Web Audio API for near-instantaneous streaming.
 - **🔁 PC Link**: Two-way audio between a gaming PC and a streaming PC, with single-app capture.
+- **🔀 Audio Routing**: Send any app or microphone to several outputs on the same PC, without a driver.
 - **📡 Three Streaming Modes**: Server (1-to-1), Broadcast (1-to-many), and Client modes.
 - **🔊 Volume Boost**: Integrated `GainNode` allows audio amplification up to **300%** to fix quiet sources.
 - **📉 Dynamic Bitrate**: Selectable audio quality from **64 kbps** (efficiency) up to **512 kbps** (high quality).
@@ -63,6 +64,19 @@ PC Link sends game audio from a Gaming PC to a Streaming PC and brings the micro
 To take Teams calls from a laptop on your PC, make the laptop the Gaming PC and choose **All audio**. In Teams on the laptop, keep your normal speaker and pick **CABLE Output** as the microphone. Turn the laptop's volume down if you like, but do not mute it, because Windows then leaves nothing of the call to send.
 
 Either PC can change every setting. The audio keeps running when you go back to the home screen or close AudioLink to the tray. If you hear gaps, raise **Audio latency** in the PC Link settings. Some games with kernel-level anti-cheat block audio capture.
+
+### Audio routing (one PC)
+
+Audio routing sends apps and microphones to any speakers, headphones or virtual cables on this PC. It needs Windows 11 and no driver.
+
+1. Click **Audio routing** on the main menu.
+2. Click **Add input** and choose an app or a microphone. An app starts with a cable to the output where it plays now.
+3. Click **Add output** and choose where sound can go.
+4. Drag from the **+** of an input to an output, or click the **+** and choose one. An input can have a cable to several outputs.
+5. Set the volume of each cable on the input, and the volume of the whole device on the output.
+6. To remove a cable, click it and then its **×**, or press Delete.
+
+Routing keeps running when you leave the screen or close AudioLink to the tray, and continues the next time AudioLink starts. If you unplug a device, its cables stay and work again when you plug it back in. **Stop routing** gives every app its own output and volume back. An app plays its first cable directly, and the other cables are copies with a small delay. Apps that choose their own output, and some protected apps, cannot be moved or copied, and their card says so.
 
 ### Settings
 - **Theme**: Switch between dark and light mode.

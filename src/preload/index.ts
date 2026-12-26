@@ -82,6 +82,20 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.on('pclink-connected', (_e, connected: boolean) => callback(connected));
   },
 
+  // Audio routing
+  getRouting: () => ipcRenderer.invoke('routing:get-view'),
+  routingAct: (action) => ipcRenderer.send('routing:act', action),
+  showRouting: (visible) => ipcRenderer.send('routing:show', visible),
+  onRoutingView: (callback) => {
+    ipcRenderer.on('routing:view', (_e, view) => callback(view));
+  },
+  onRoutingLevels: (callback) => {
+    ipcRenderer.on('routing:levels', (_e, levels) => callback(levels));
+  },
+  onRoutingNotice: (callback) => {
+    ipcRenderer.on('routing:notice', (_e, text: string) => callback(text));
+  },
+
   // Auto-updates
   onUpdateChecking: (callback: () => void): void => {
     ipcRenderer.on('update-checking', () => callback());

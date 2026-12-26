@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { PcLinkSettings } from './pclink-types';
+import type { RoutingAction, RoutingLevels, RoutingSettings, RoutingView } from './routing-types';
 
 // ─── Signaling Message Types ─────────────────────────────────────────────
 
@@ -82,6 +83,7 @@ export type UpdateCheck =
 
 export interface AppSettings {
   pcLink?: PcLinkSettings;
+  routing?: RoutingSettings;
   lastIp: string;
   lastPort: number;
   autoUpdate?: boolean;
@@ -156,6 +158,15 @@ export interface ElectronAPI {
   placePcLink: (area: { x: number; y: number; width: number; height: number } | null) => void;
   onPcLinkBack: (callback: () => void) => void;
   onPcLinkConnected: (callback: (connected: boolean) => void) => void;
+
+  // Audio routing
+  getRouting: () => Promise<RoutingView>;
+  routingAct: (action: RoutingAction) => void;
+  /** Levels are only sent while the routing screen is shown. */
+  showRouting: (visible: boolean) => void;
+  onRoutingView: (callback: (view: RoutingView) => void) => void;
+  onRoutingLevels: (callback: (levels: RoutingLevels) => void) => void;
+  onRoutingNotice: (callback: (text: string) => void) => void;
 
   // Auto-updates
   onUpdateChecking: (callback: () => void) => void;

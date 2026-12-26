@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-26
+
+### Added
+- **Audio routing** on the home screen: send apps and microphones to one or more outputs on the same PC with cables, each with its own volume and mute. It needs no driver
+- Routing continues when AudioLink starts again. Cables of a speaker, headset or microphone that is unplugged stay, and work again when it is plugged in, also in another USB port
+- Apps get their own output and volume back when routing stops, when they are removed, and after a crash
+
 ## [0.17.1] - 2026-12-26
 
 ### Added

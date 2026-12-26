@@ -25,6 +25,7 @@ constexpr ULONGLONG kHiddenMs = 2000;
 // An app that was put back gets this long to show its other sessions.
 constexpr ULONGLONG kRestoreMs = 10000;
 constexpr ULONGLONG kExitMs = 2000;
+constexpr unsigned kChosenScans = 10;
 constexpr float kAudible = 0.002f;
 constexpr float kSameVolume = 0.005f;
 
@@ -192,6 +193,7 @@ class Router {
     ULONGLONG unheardSince = 0;
     bool hidden = false;
     bool blocked = false;
+    bool cannotMove = false;       // Windows refused the output setting.
     std::string state;
   };
 
@@ -209,6 +211,7 @@ class Router {
   void restoreApps();
   void reportDevices();
   void reportApps();
+  std::wstring chosenOutput(const std::wstring& program);
   void reportState();
   void reportLevels();
   void send(const char* event, Json json);
@@ -242,6 +245,8 @@ class Router {
   std::map<DWORD, DWORD> parents_;
   std::map<DWORD, std::wstring> programs_;
   std::map<std::wstring, std::wstring> names_;
+  std::map<std::wstring, std::wstring> chosen_;
+  unsigned scans_ = 0;
 
   std::map<std::string, AppState> apps_;
   std::map<std::string, std::string> microphoneStates_;
@@ -560,17 +565,22 @@ void Router::applyApp(const InputConfig& input) {
   }
   // Without a connected cable the app keeps its device, or follows Windows
   // when its device is gone.
+  state.cannotMove = false;
   if (main || anyCable) {
     for (const DWORD pid : processes) {
       if (state.moved.count(pid)) continue;
       Original& original = journal_.find(input.target);
       original.released = 0;
       if (!original.hasOutput) {
-        if (FAILED(getAppOutput(pid, original.output))) continue;
+        if (FAILED(getAppOutput(pid, original.output))) {
+          state.cannotMove = true;
+          continue;
+        }
         original.hasOutput = true;
         journal_.save();
       }
       if (SUCCEEDED(setAppOutput(pid, main ? appOutputSetting(main->device) : L""))) state.moved.insert(pid);
+      else state.cannotMove = true;
     }
   }
   if (main && (playsOn.empty() || playsOn == main->device)) {
@@ -645,7 +655,8 @@ void Router::applyApp(const InputConfig& input) {
   } else if (now - state.unheardSince > kHiddenMs) {
     state.hidden = true;
   }
-  state.state = state.blocked ? "blocked" : state.hidden ? "hidden" : state.stays ? "own-output" : "ok";
+  state.state = state.blocked ? "blocked" : state.hidden ? "hidden" : state.cannotMove ? "cannot-move" :
+                state.stays ? "own-output" : "ok";
 }
 
 // Gives apps that left the routing their own settings back.
@@ -724,7 +735,22 @@ void Router::reportDevices() {
                       .add("defaultOutput", jsonString(standard ? deviceId(standard.Get()) : L"")));
 }
 
+// The device that the user chose in Windows for a silent app, or empty.
+std::wstring Router::chosenOutput(const std::wstring& program) {
+  const auto known = chosen_.find(program);
+  if (known != chosen_.end()) return known->second;
+  std::wstring device;
+  std::wstring setting;
+  if (SUCCEEDED(getAppOutput(*windows_[program].begin(), setting))) {
+    for (const auto& [id, output] : outputs_)
+      if (same(appOutputSetting(id), setting)) device = id;
+  }
+  chosen_.emplace(program, device);
+  return device;
+}
+
 void Router::reportApps() {
+  if (++scans_ % kChosenScans == 0) chosen_.clear();
   std::map<std::wstring, const Session*> programs;
   for (const auto& [program, pids] : windows_) programs.emplace(program, nullptr);
   for (const Session& session : sessions_) {
@@ -740,8 +766,9 @@ void Router::reportApps() {
       session->volume->GetMasterVolume(&volume);
       session->volume->GetMute(&muted);
     }
+    const std::wstring output = session ? session->device : chosenOutput(program);
     list.add(Json('{').add("path", jsonString(program)).add("name", jsonString(programName(program)))
-                 .add("playing", flag(session != nullptr)).add("output", jsonString(session ? session->device : L""))
+                 .add("playing", flag(session != nullptr)).add("output", jsonString(output))
                  .add("volume", number(muted ? 0 : volume)).done());
   }
   send("apps", Json('{').add("apps", list.done()));

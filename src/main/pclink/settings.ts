@@ -25,8 +25,11 @@ export function savePcLinkSettings(pcLink: PcLinkSettings): void {
   saveSettings({ pcLink });
 }
 
-/** A copy without the PC Link identity and keys, for export and the main window. */
-export function withoutPairing(settings: AppSettings): AppSettings {
-  const { pcLink: _private, ...rest } = settings;
+/**
+ * A copy for export and the main window, without what belongs to this PC only:
+ * the PC Link identity and keys, and the devices of audio routing.
+ */
+export function portableSettings(settings: AppSettings): AppSettings {
+  const { pcLink: _private, routing: _devices, ...rest } = settings;
   return rest;
 }

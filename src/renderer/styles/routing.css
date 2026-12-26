@@ -1,0 +1,153 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   AudioLink — Audio routing: inputs on the left, outputs on the right, and the
+   cables between them. The layout follows Logitech Mixline.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+#view-routing { padding-top: 0; }
+#view-routing > * { max-width: 960px; }
+#view-routing .view-header { margin: 0 auto; padding: 16px 0 12px; }
+#view-routing .view-title { flex: 1; }
+
+.route-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--error-soft);
+  color: var(--error);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.route-error span { flex: 1; }
+
+#routing-board {
+  position: relative;
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(188px, 0.42fr) minmax(92px, 1fr) minmax(188px, 0.39fr);
+  grid-template-rows: auto 1fr;
+  gap: 8px 0;
+  align-items: start;
+}
+
+#routing-cables,
+#routing-draft { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#routing-draft { z-index: 4; }
+
+/* The buttons stay in view while the cards scroll */
+.route-add {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--control-h);
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.route-add:hover { background: var(--surface-2); }
+.route-add .icon { color: var(--text-2); }
+#btn-add-output { grid-column: 3; }
+
+.route-column { grid-row: 2; min-width: 0; }
+.route-column--outputs { grid-column: 3; }
+#routing-inputs,
+#routing-outputs { display: grid; gap: 8px; }
+.route-empty { padding: 14px 12px; border: 1px dashed var(--border-strong); border-radius: 10px; font-size: var(--fs-xs); line-height: 17px; color: var(--text-2); }
+
+/* ─── Cards ───────────────────────────────────────────────────────────────── */
+.route-card {
+  --cable: var(--accent);
+  position: relative;
+  min-width: 0;
+  padding: 8px 10px 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.route-output.is-target { border-color: var(--cable); box-shadow: 0 0 0 2px var(--cable); }
+
+.route-head { display: flex; align-items: center; gap: 2px; height: 24px; }
+.route-input .route-head { cursor: grab; }
+.route-icon { display: grid; place-items: center; flex: none; width: 18px; height: 18px; margin-right: 5px; color: var(--text-2); }
+.route-icon img { width: 16px; height: 16px; }
+.route-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 600; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.route-rename { flex: 1; min-width: 0; height: 22px; padding: 0 5px; border: 1px solid var(--accent); border-radius: 5px; background: var(--field); font-size: var(--fs-sm); font-weight: 600; user-select: text; }
+.route-rename:focus { outline: none; }
+.route-detail { margin: -2px 0 3px 25px; font-size: var(--fs-xs); line-height: 15px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.route-note { margin-top: 6px; font-size: var(--fs-xs); line-height: 16px; color: var(--warning); }
+.route-input > .btn { margin-top: 6px; }
+.is-away > .route-head > :is(.route-icon, .route-name),
+.is-away > .route-detail,
+.route-output.is-away .route-volume,
+.route-row.is-away > :not(.route-port) { opacity: 0.55; }
+.is-away > .route-note { color: var(--text-2); }
+
+.route-button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-2); cursor: pointer; }
+.route-button:hover { background: var(--hover); color: var(--text); }
+.route-fold .icon { transition: transform var(--dur) var(--ease-out); }
+.route-fold[aria-expanded='true'] .icon { transform: rotate(180deg); }
+.route-plus { margin: 4px -4px -4px auto; touch-action: none; }
+
+/* ─── Volume and level ────────────────────────────────────────────────────── */
+.route-row { position: relative; margin-top: 7px; }
+.route-row-name { display: flex; align-items: center; gap: 5px; font-size: var(--fs-xs); line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; }
+.route-row-name .icon { flex: none; }
+.route-volume { display: flex; align-items: center; gap: 4px; margin-right: -4px; }
+.route-slider { flex: 1; min-width: 0; }
+.route-slider .slider { display: block; width: 100%; height: 18px; }
+.route-volume.is-muted .slider { opacity: 0.45; }
+.route-mute[aria-pressed='true'] { color: var(--error); }
+.route-mute[aria-pressed='true'] .icon:first-child,
+.route-mute:not([aria-pressed='true']) .icon:last-child { display: none; }
+
+.route-meter { height: 3px; background: var(--meter-off); overflow: hidden; -webkit-mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); mask: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); }
+.route-meter-bar { width: 0; height: 100%; background: #22C55E; }
+.route-input > .route-meter { margin-top: 3px; }
+
+/* ─── Cables ──────────────────────────────────────────────────────────────── */
+.route-port { position: absolute; z-index: 3; width: 12px; height: 12px; border: 2px solid var(--bg); border-radius: 50%; background: var(--cable); }
+.route-row .route-port { right: -17px; top: 19px; cursor: pointer; }
+.route-joint { right: -7px; top: 15px; --cable: var(--text-3); }
+.route-output .route-port { left: -7px; top: 13px; }
+
+.route-cable { outline: none; }
+.route-line { fill: none; stroke: var(--cable); stroke-width: 2; }
+.route-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.route-cable:hover .route-line { stroke-width: 3; }
+.route-cable.is-selected .route-line { stroke-width: 3.5; }
+.route-cable:focus-visible .route-line { stroke-width: 4; }
+.route-cable.is-muted .route-line { opacity: 0.35; }
+.route-cable.is-away .route-line { opacity: 0.5; stroke-dasharray: 5 5; }
+.is-off .route-line { opacity: 0.35; }
+.route-draft { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
+
+.route-cut { position: absolute; z-index: 6; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface-2); color: var(--text); transform: translate(-50%, -50%); cursor: pointer; }
+.route-cut:hover { border-color: var(--error); color: var(--error); }
+
+/* ─── Menu ────────────────────────────────────────────────────────────────── */
+.menu { position: fixed; inset: auto; margin: 0; padding: 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); box-shadow: var(--shadow-pop); overflow-y: auto; }
+.menu:focus { outline: none; }
+.menu-title { padding: 6px 8px 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); }
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 8px; border: 0; border-radius: var(--radius-xs); background: transparent; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.menu-item:hover,
+.menu-item:focus { background: var(--hover); outline: none; }
+.menu-item:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.menu-item[aria-checked='true'] { background: var(--accent-soft); }
+.menu-item > .icon { flex: none; color: var(--text-2); }
+.menu-item img { flex: none; width: 16px; height: 16px; }
+.menu-label { flex: 1 1 auto; min-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-item small { flex: 0 1 auto; min-width: 0; font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-item--danger,
+.menu-item--danger > .icon { color: var(--error); }
+.menu-swatch { flex: none; width: 14px; height: 14px; border-radius: 50%; }

@@ -613,7 +613,7 @@ input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; marg
   box-shadow: var(--shadow-pop);
   font-size: var(--fs-sm);
   font-weight: 500;
-  white-space: nowrap;
+  width: max-content;
   z-index: var(--z-toast);
   pointer-events: none;
   opacity: 0;

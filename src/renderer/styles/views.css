@@ -29,7 +29,7 @@ body.is-live .eq-bar {
 
 /* Rows that fill the width of their panel */
 .home-client,
-.home-pclink {
+.home-link {
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -42,17 +42,18 @@ body.is-live .eq-bar {
 
 .home-client { height: 44px; gap: 10px; border-top: 1px solid var(--divider); font-size: var(--fs-sm); font-weight: 500; }
 .home-client > span { flex: 1; min-width: 0; }
-.home-pclink { height: 64px; gap: 14px; }
+.home-link { height: 64px; gap: 14px; }
+.home-link + .home-link { border-top: 1px solid var(--divider); }
 .home-client:hover,
-.home-pclink:hover { background: var(--hover); }
+.home-link:hover { background: var(--hover); }
 .home-client:focus-visible,
-.home-pclink:focus-visible { outline-offset: -3px; border-radius: var(--radius-md); }
+.home-link:focus-visible { outline-offset: -3px; border-radius: var(--radius-md); }
 
 .home-client,
-.home-pclink,
+.home-link,
 .share-mode { color: var(--text); text-align: left; cursor: pointer; }
 .home-client > .icon,
-.home-pclink > .icon { color: var(--text-3); }
+.home-link > .icon { color: var(--text-3); }
 
 .share-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
@@ -83,6 +84,7 @@ body.is-live .eq-bar {
 .mode-icon--server    { background: var(--mode-server-soft);    color: var(--mode-server); }
 .mode-icon--broadcast { background: var(--mode-broadcast-soft); color: var(--mode-broadcast); }
 .mode-icon--pclink    { background: var(--mode-pclink-soft);    color: var(--mode-pclink); }
+.mode-icon--routing   { background: var(--mode-routing-soft);   color: var(--mode-routing); }
 
 .mode-text { flex: 1; min-width: 0; }
 .mode-text > span { display: block; }
