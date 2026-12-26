@@ -15,7 +15,7 @@ import { mainWindow } from '../window';
 import { listAdapters } from './adapters';
 import { listSourceDevices } from './captureHelper';
 import { latency, pcChoices } from './messages';
-import { PcLinkService } from './service';
+import { PcLinkService, runsInBackground } from './service';
 import { loadPcLinkSettings, savePcLinkSettings } from './settings';
 import { listAppOptions, SourceCapture } from './source';
 import {
@@ -75,6 +75,7 @@ function createPage(): void {
     onChange: changed,
     onSignal: (signal) => page?.webContents.send('pclink:signal', signal),
     onRefreshApps: () => void refreshSources(),
+    canAsk: () => shown,
   });
   service.start();
   void refreshDevices();
@@ -100,10 +101,9 @@ function closePage(): void {
   tellMainWindow(false);
 }
 
-/** Connects in the background at start when the user turned that on. */
+/** Connects to the last PC in the background when AudioLink starts. */
 export function startPcLinkIfAutomatic(): void {
-  const { autoConnect, lastPeerId } = loadPcLinkSettings();
-  if (autoConnect && lastPeerId !== '') createPage();
+  if (runsInBackground(loadPcLinkSettings())) createPage();
 }
 
 /** Shows the page in the area that the main window keeps free for it. */
@@ -124,7 +124,7 @@ function hidePage(): void {
   closeIfUnused();
 }
 
-/** Without a link, a hidden page would only make this PC visible to others. */
+/** A hidden page that no known PC needs would only make this PC visible to others. */
 function closeIfUnused(): void {
   if (!shown && !service?.active) closePage();
 }

@@ -8,13 +8,15 @@ import type { MediaSignal, PcLinkSettings, PcLinkView } from '../src/pclink-type
 const running: PcLinkService[] = [];
 afterEach(() => {
   for (const pc of running.splice(0)) pc.stop();
+  canAsk = true;
 });
 
+let canAsk = true;
 let discoveryPort = 42000 + (process.pid % 2000);
 
 function settings(id: string, extra: Partial<PcLinkSettings> = {}): PcLinkSettings {
   return {
-    id, role: 'gaming', latencyMs: 40, autoConnect: false, lastPeerId: '', adapter: '',
+    id, role: 'gaming', latencyMs: 40, connectAtStart: false, lastPeerId: '', adapter: '',
     discoveryPort, paired: [], source: { kind: 'all' }, outputId: '', micId: '', micOutputId: '', ...extra,
   };
 }
@@ -34,6 +36,7 @@ function startPc(name: string, own: PcLinkSettings): TestPc {
     onChange: () => {},
     onSignal: (signal) => signals.push(signal),
     onRefreshApps: () => {},
+    canAsk: () => canAsk,
   });
   running.push(service);
   service.start();
@@ -154,16 +157,42 @@ test('connects automatically after the calling PC restarts', async () => {
   const [a, b] = await connectedPair();
   a.service.stop();
   await until('B waits', () => b.view().phase === 'reconnecting');
-  const again = startPc('STREAMPC', { ...a.settings, autoConnect: true });
+  const again = startPc('STREAMPC', { ...a.settings, connectAtStart: true });
   await until('they are connected', () => again.view().phase === 'connected' && b.view().phase === 'connected');
+});
+
+test('stays reachable for the last PC after a disconnect', async () => {
+  const [a, b] = await connectedPair();
+  assert.equal(b.service.active, true);
+  a.service.disconnect();
+  await until('B is idle', () => b.view().phase === 'idle');
+  assert.equal(b.service.active, false);
+  b.service.saveSettings({ connectAtStart: true });
+  assert.equal(b.service.active, true);
+  a.service.stop();
+  const again = startPc('STREAMPC', { ...a.settings, connectAtStart: true });
+  await until('they are connected', () => again.view().phase === 'connected' && b.view().phase === 'connected');
+  b.service.forget('a');
+  assert.equal(b.service.active, false);
+});
+
+test('a PC that shows no PC Link page does not leave a new PC waiting', async () => {
+  canAsk = false;
+  discoveryPort++;
+  const a = startPc('A', settings('a'));
+  const b = startPc('B', settings('b'));
+  await Promise.all([listening(a), listening(b)]);
+  a.service.connectAddress(address(b));
+  await until('A is told', () => a.view().error?.code === 'PL-102');
+  assert.equal(b.view().pairRequest, null);
 });
 
 test('two automatic calls at the same time end in one link', async () => {
   const [a, b] = await connectedPair();
   a.service.stop();
   b.service.stop();
-  const a2 = startPc('STREAMPC', { ...a.settings, autoConnect: true });
-  const b2 = startPc('GAMINGPC', { ...b.settings, autoConnect: true });
+  const a2 = startPc('STREAMPC', { ...a.settings, connectAtStart: true });
+  const b2 = startPc('GAMINGPC', { ...b.settings, connectAtStart: true });
   await until('they are connected', () => a2.view().phase === 'connected' && b2.view().phase === 'connected', 9000);
   await new Promise((resolve) => setTimeout(resolve, 1500));
   assert.equal(a2.view().phase, 'connected');

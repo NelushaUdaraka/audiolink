@@ -11,6 +11,7 @@ import {
   type LocalSettings,
   type MediaSignal,
   type NetworkAdapter,
+  type PairedPc,
   type PcChoices,
   type PcInfo,
   type PcLinkSettings,
@@ -35,6 +36,8 @@ export interface ServiceOptions {
   onChange: () => void;
   onSignal: (signal: MediaSignal) => void;
   onRefreshApps: () => void;
+  /** False while nobody can see a question on this PC. */
+  canAsk: () => boolean;
 }
 
 const FAILURES: Record<Exclude<LinkFailure, 'bye' | 'lost'>, LinkError> = {
@@ -53,6 +56,16 @@ const FAILURES: Record<Exclude<LinkFailure, 'bye' | 'lost'>, LinkError> = {
 };
 
 const otherRole = (role: Role): Role => (role === 'gaming' ? 'streaming' : 'gaming');
+
+const lastPc = ({ paired, lastPeerId }: PcLinkSettings): PairedPc | undefined =>
+  paired.find(({ id }) => id === lastPeerId);
+
+/**
+ * PC Link then runs from the start of AudioLink until it quits, also without a
+ * link. Otherwise the other PC could not connect when it starts later.
+ */
+export const runsInBackground = (settings: PcLinkSettings): boolean =>
+  settings.connectAtStart && lastPc(settings) !== undefined;
 
 /** Finds the other PC, keeps the link up and holds the settings of both PCs. */
 export class PcLinkService {
@@ -114,8 +127,8 @@ export class PcLinkService {
       const adapter = this.currentAdapter();
       if (adapter?.address !== this.adapter?.address) this.restartNetwork();
     }, ADAPTER_CHECK_MS);
-    const last = this.settings.paired.find(({ id }) => id === this.settings.lastPeerId);
-    if (this.settings.autoConnect && last) this.reconnectTo(last);
+    const last = lastPc(this.settings);
+    if (this.settings.connectAtStart && last) this.reconnectTo(last);
   }
 
   /** Stops without a goodbye, so the other PC waits for this one to return. */
@@ -228,7 +241,7 @@ export class PcLinkService {
   }
 
   get active(): boolean {
-    return this.phase === 'connected' || this.phase === 'reconnecting';
+    return this.phase === 'connected' || this.phase === 'reconnecting' || runsInBackground(this.settings);
   }
 
   get source(): PcInfo['source'] {
@@ -252,7 +265,7 @@ export class PcLinkService {
       local: this.info,
       remote: this.remoteInfo,
       peers: this.peers.map((peer) => ({ ...peer, paired: this.keyFor(peer.id) !== undefined })),
-      autoConnect: settings.autoConnect,
+      connectAtStart: settings.connectAtStart,
       adapter: settings.adapter,
       adapters: this.options.listAdapters(),
       discoveryPort: settings.discoveryPort,
@@ -394,7 +407,7 @@ export class PcLinkService {
   }
 
   private accept(socket: WebSocket, address: string): void {
-    this.createLink(socket, address, false, {
+    const link = this.createLink(socket, address, false, {
       refuse: (peer) => {
         if (this.link && this.remotePeer?.id !== peer.id) return 'busy';
         if (this.question) return 'busy';
@@ -404,6 +417,12 @@ export class PcLinkService {
       },
       askUser: (peer) =>
         new Promise((resolve) => {
+          // The other PC then tells its user to open PC Link here.
+          if (!this.options.canAsk()) {
+            this.pending.delete(link);
+            link.drop();
+            return;
+          }
           const answer = (allow: boolean): void => {
             this.question = null;
             this.options.onChange();

@@ -63,6 +63,8 @@ PC Link sends game audio from a Gaming PC to a Streaming PC and brings the micro
 
 To take Teams calls from a laptop on your PC, make the laptop the Gaming PC and choose **All audio**. In Teams on the laptop, keep your normal speaker and pick **CABLE Output** as the microphone. Turn the laptop's volume down if you like, but do not mute it, because Windows then leaves nothing of the call to send.
 
+After that, AudioLink connects to the same PC again whenever it opens, also when Windows starts it and without opening PC Link. To turn that off, clear **Connect automatically when AudioLink starts** in PC Link while the PCs are not connected.
+
 Either PC can change every setting. The audio keeps running when you go back to the home screen or close AudioLink to the tray. If you hear gaps, raise **Audio latency** in the PC Link settings. Some games with kernel-level anti-cheat block audio capture.
 
 ### Audio routing (one PC)
