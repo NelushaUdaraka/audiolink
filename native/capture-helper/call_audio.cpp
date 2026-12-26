@@ -251,6 +251,25 @@ bool CallAudio::isHidden(const Session& session, float peak) {
 }
 
 void CallAudio::check() {
+  static int debugTick = 0;  // DEBUG
+  if (debugTick++ % 20 == 0) {
+    for (const auto& [id, device] : devices_) {
+      static std::map<std::wstring, std::shared_ptr<DeviceRecorder>> recs;
+      if (!recs.count(id)) recs[id] = DeviceRecorder::open(device.Get());
+      float mix[9600 * 2] = {};
+      if (recs[id]) recs[id]->addTo(mix, 480);
+      float dp = -1;
+      ComPtr<IAudioMeterInformation> dm;
+      if (SUCCEEDED(device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, (void**)dm.GetAddressOf()))) dm->GetPeakValue(&dp);
+      fprintf(stderr, "DBG device %ls rec %d sound %llu now %llu meter %f\n", id.c_str(), !!recs[id], recs[id] ? recs[id]->lastSound() : 0, GetTickCount64(), dp);
+    }
+    for (const Session& x : sessions_) {
+      float peak = -1;
+      HRESULT hr = x.meter->GetPeakValue(&peak);
+      auto pr = probes_.find(x.pid);
+      fprintf(stderr, "DBG session pid %lu tree %d active %d peak %f hr %lx probe %d reader %d last %llu ticks %d\n", x.pid, x.inTree, active(x.control.Get()), peak, hr, pr != probes_.end(), pr != probes_.end() && !!pr->second->stream.reader, pr != probes_.end() ? pr->second->lastSound : 0, pr != probes_.end() ? pr->second->silentTicks : 0);
+    }
+  }
   const ULONGLONG now = GetTickCount64();
   std::set<DWORD> pids;
   std::set<std::wstring> hidden, inUse, own;

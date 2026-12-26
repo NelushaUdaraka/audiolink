@@ -52,13 +52,15 @@ Grab the latest Windows installer from the [Releases](https://github.com/Nelusha
 
 ### PC Link (gaming PC + streaming PC)
 
-PC Link sends game audio from a Gaming PC to a Streaming PC and brings the microphone back for in-game chat. Both PCs need Windows 11 and the same network, and a wired connection works best.
+PC Link sends game audio from a Gaming PC to a Streaming PC and brings the microphone back for game chat and calls. Both PCs need Windows 11 and the same network, and a wired connection works best.
 
 1. Click **PC Link** on both PCs.
 2. On one PC, click **Connect** next to the other PC. The first time, click **Allow** on the other one.
 3. Use the arrows between the PC names if the Gaming PC and Streaming PC are the wrong way around.
 4. Choose what to send: all audio, the foreground app, or one app. Then choose where it plays.
-5. For in-game chat, install [VB-CABLE](https://vb-audio.com/Cable/) on the Gaming PC and choose **CABLE Input** as the device for game chat in PC Link. Then pick **CABLE Output** as the microphone in the game. Other virtual cables work too. VB-CABLE is donationware by VB-Audio, all participations are welcome.
+5. For game chat and calls, install [VB-CABLE](https://vb-audio.com/Cable/) on the Gaming PC and choose **CABLE Input** as the mic output device in PC Link. Then pick **CABLE Output** as the microphone in the game or call app. Other virtual cables work too. VB-CABLE is donationware by VB-Audio, all participations are welcome.
+
+To take Teams calls from a laptop on your PC, make the laptop the Gaming PC and choose **All audio**. In Teams on the laptop, keep your normal speaker and pick **CABLE Output** as the microphone. Turn the laptop's volume down if you like, but do not mute it, because Windows then leaves nothing of the call to send.
 
 Either PC can change every setting. The audio keeps running when you go back to the home screen or close AudioLink to the tray. If you hear gaps, raise **Audio latency** in the PC Link settings. Some games with kernel-level anti-cheat block audio capture.
 

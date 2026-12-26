@@ -20,8 +20,12 @@ export type CaptureTarget =
   | { kind: 'foreground' }
   | { kind: 'app'; pid: number };
 
+/** What happens to call audio that Windows hides from app capture; see call_audio.h. */
+export type CallState = 'none' | 'sent' | 'muted' | 'shared' | 'app';
+
 export type CaptureStatus =
   | { state: 'capturing'; title?: string }
+  | { state: 'calls'; calls: CallState }
   | { state: 'app-closed' }
   | { state: 'error'; message: string };
 

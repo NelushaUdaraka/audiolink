@@ -3,7 +3,7 @@ import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { FrameAligner, LineReader } from './pcm';
-import type { CaptureStatus, CaptureTarget, OpenApp } from '../../pclink-types';
+import type { CallState, CaptureStatus, CaptureTarget, OpenApp } from '../../pclink-types';
 
 function helperPath(): string {
   if (process.env.AUDIOLINK_CAPTURE_HELPER) return process.env.AUDIOLINK_CAPTURE_HELPER;
@@ -98,9 +98,11 @@ export class AppCapture {
     child.stderr.setEncoding('utf8').on('data', (text: string) => {
       if (this.capture !== child) return;
       for (const line of lines.push(text)) {
-        const event = JSON.parse(line) as { event: string; step?: string; hresult?: string };
+        const event = JSON.parse(line) as { event: string; state?: CallState; step?: string; hresult?: string };
         if (event.event === 'started') {
           this.onStatus({ state: 'capturing', title });
+        } else if (event.event === 'calls' && event.state) {
+          this.onStatus({ state: 'calls', calls: event.state });
         } else if (event.event === 'target-exited') {
           reported = true;
           this.onStatus({ state: 'app-closed' });
