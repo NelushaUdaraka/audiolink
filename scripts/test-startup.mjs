@@ -34,28 +34,34 @@ const start = (args = []) => spawn(exe, args, { detached: true, stdio: 'ignore' 
 const debug = `--remote-debugging-port=${PORT}`;
 
 async function stop() {
-  powershell('Get-Process AudioLink -ErrorAction SilentlyContinue | Stop-Process -Force');
+  // PowerShell reports a failure when there is nothing to stop.
+  powershell('Get-Process AudioLink -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0');
   await until('AudioLink ends', () => processes() === 0);
 }
 
 const processes = () => Number(powershell('@(Get-CimInstance Win32_Process -Filter "Name=\'AudioLink.exe\'" | Where-Object { $_.CommandLine -notmatch \'--type=\' }).Count'));
 
-/** Runs code in the main page of AudioLink. */
-async function inPage(expression) {
-  const page = await until('the page of AudioLink', async () => {
-    try {
-      const pages = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
-      return pages.find((p) => p.type === 'page' && p.url.endsWith('/index.html'));
-    } catch { return null; }
-  });
+async function evaluate(page, expression) {
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   const answer = new Promise((resolve) => { socket.onmessage = (e) => resolve(JSON.parse(e.data)); });
   socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
-  const { result } = await answer;
+  const { result, error } = await answer;
   socket.close();
-  if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
+  if (error || result.exceptionDetails) throw new Error(JSON.stringify(error ?? result.exceptionDetails));
   return result.result.value;
+}
+
+/** Runs code in the main page of AudioLink, once that has loaded. */
+async function inPage(expression) {
+  const page = await until('the page of AudioLink', async () => {
+    try {
+      const pages = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
+      const found = pages.find((p) => p.type === 'page' && p.url.endsWith('/index.html'));
+      return found && await evaluate(found, 'document.readyState') === 'complete' ? found : null;
+    } catch { return null; }
+  });
+  return evaluate(page, expression);
 }
 
 /** 'visible', 'minimized' or 'hidden', as Windows sees the main window. */
@@ -144,7 +150,7 @@ console.log('A start by the user is never minimized');
 
 // Windows keeps the entry but marks it when the user turns it off in Task Manager.
 const approved = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run';
-powershell(`Set-ItemProperty '${approved}' 'electron.app.AudioLink' ([byte[]](3,0,0,0,0,0,0,0,0,0,0,0)) -Type Binary`);
+powershell(`if (-not (Test-Path '${approved}')) { New-Item '${approved}' | Out-Null }; Set-ItemProperty '${approved}' 'electron.app.AudioLink' ([byte[]](3,0,0,0,0,0,0,0,0,0,0,0)) -Type Binary`);
 assert.equal(await inPage('window.electronAPI.getStartWithWindows()'), false);
 assert.equal(await toggle('start-with-windows-toggle'), true);
 console.log('A change in Task Manager shows in Settings, and Settings can turn it on again');
