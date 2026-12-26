@@ -1,24 +1,42 @@
 // Test aid, not part of the app: plays a tone the way a given kind of app does.
 //   tone call|media FREQUENCY          plays on the default output device
+//   tone follow FREQUENCY              also moves when Windows changes the app's output
 //   tone volume LEVEL_DB|mute|unmute   sets that device's volume
 
-#include <windows.h>
-#include <audioclient.h>
+#include "../loopback.h"
+
 #include <endpointvolume.h>
-#include <mmdeviceapi.h>
-#include <mmreg.h>
-#include <wrl/client.h>
 
 #include <cmath>
 #include <cstdio>
 #include <string>
 
-using Microsoft::WRL::ComPtr;
+// DEVINTERFACE_AUDIO_RENDER, which stands for the default output of this app.
+constexpr GUID kDefaultOutput = {0xe6327cad, 0xdcec, 0x4949, {0xae, 0x8a, 0x99, 0x1e, 0x97, 0x6a, 0x79, 0xd2}};
 
 static void check(HRESULT hr, const char* step) {
   if (SUCCEEDED(hr)) return;
   std::fprintf(stderr, "%s failed: 0x%08lx\n", step, static_cast<unsigned long>(hr));
   ExitProcess(1);
+}
+
+// Streams that are opened this way move by themselves.
+static HRESULT activateDefaultOutput(IAudioClient2** client) {
+  LPOLESTR path = nullptr;
+  HRESULT hr = StringFromIID(kDefaultOutput, &path);
+  if (FAILED(hr)) return hr;
+  auto* handler = new ActivationHandler();
+  ComPtr<IActivateAudioInterfaceAsyncOperation> operation;
+  hr = ActivateAudioInterfaceAsync(path, __uuidof(IAudioClient2), nullptr, handler, &operation);
+  CoTaskMemFree(path);
+  if (SUCCEEDED(hr) && !handler->wait(5000)) hr = HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+  HRESULT result = E_FAIL;
+  ComPtr<IUnknown> activated;
+  if (SUCCEEDED(hr)) hr = operation->GetActivateResult(&result, &activated);
+  if (SUCCEEDED(hr)) hr = result;
+  if (SUCCEEDED(hr)) hr = activated->QueryInterface(__uuidof(IAudioClient2), reinterpret_cast<void**>(client));
+  handler->Release();
+  return hr;
 }
 
 int wmain(int argc, wchar_t** argv) {
@@ -49,8 +67,12 @@ int wmain(int argc, wchar_t** argv) {
   }
 
   ComPtr<IAudioClient2> client;
-  check(device->Activate(__uuidof(IAudioClient2), CLSCTX_ALL, nullptr,
-                         reinterpret_cast<void**>(client.GetAddressOf())), "activate");
+  if (command == L"follow") {
+    check(activateDefaultOutput(&client), "activate default");
+  } else {
+    check(device->Activate(__uuidof(IAudioClient2), CLSCTX_ALL, nullptr,
+                           reinterpret_cast<void**>(client.GetAddressOf())), "activate");
+  }
   AudioClientProperties properties{};
   properties.cbSize = sizeof(properties);
   properties.eCategory = command == L"call" ? AudioCategory_Communications : AudioCategory_Media;

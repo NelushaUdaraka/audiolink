@@ -23,11 +23,14 @@ struct LoopbackStream {
   LoopbackStream() = default;
   LoopbackStream(const LoopbackStream&) = delete;
   LoopbackStream& operator=(const LoopbackStream&) = delete;
-  ~LoopbackStream() {
+  ~LoopbackStream() { close(); }
+
+  void close() {
     if (client) client->Stop();
     reader.Reset();
     client.Reset();
     if (ready) CloseHandle(ready);
+    ready = nullptr;
   }
 };
 
@@ -131,11 +134,13 @@ inline HRESULT startLoopback(LoopbackStream& stream, WORD formatTag, const char*
   return stream.client->Start();
 }
 
-// Signed 16-bit audio of one process tree, or of everything except that tree.
-inline HRESULT openProcessLoopback(DWORD pid, bool include, LoopbackStream& stream, const char*& step) {
+// Audio of one process tree, or of everything except that tree. Signed 16-bit
+// unless `formatTag` asks for 32-bit float.
+inline HRESULT openProcessLoopback(DWORD pid, bool include, LoopbackStream& stream, const char*& step,
+                                   WORD formatTag = WAVE_FORMAT_PCM) {
   step = "activate";
   const HRESULT hr = activateProcessLoopback(pid, include, stream.client.GetAddressOf());
-  return FAILED(hr) ? hr : startLoopback(stream, WAVE_FORMAT_PCM, step);
+  return FAILED(hr) ? hr : startLoopback(stream, formatTag, step);
 }
 
 // 32-bit float audio of everything that one output device plays.

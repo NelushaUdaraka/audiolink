@@ -1,6 +1,6 @@
 #include "call_audio.h"
 
-#include <tlhelp32.h>
+#include "audio_sessions.h"
 
 #include <algorithm>
 #include <cmath>
@@ -34,36 +34,6 @@ constexpr float kMaxGainDb = 70;
 bool active(IAudioSessionControl* control) {
   AudioSessionState state = AudioSessionStateInactive;
   return SUCCEEDED(control->GetState(&state)) && state == AudioSessionStateActive;
-}
-
-std::set<DWORD> processTree(DWORD root) {
-  std::multimap<DWORD, DWORD> children;
-  const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (snapshot != INVALID_HANDLE_VALUE) {
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof(entry);
-    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
-      children.emplace(entry.th32ParentProcessID, entry.th32ProcessID);
-    CloseHandle(snapshot);
-  }
-  std::set<DWORD> tree{root};
-  std::vector<DWORD> open{root};
-  while (!open.empty()) {
-    const DWORD parent = open.back();
-    open.pop_back();
-    const auto range = children.equal_range(parent);
-    for (auto child = range.first; child != range.second; ++child)
-      if (tree.insert(child->second).second) open.push_back(child->second);
-  }
-  return tree;
-}
-
-std::wstring deviceId(IMMDevice* device) {
-  LPWSTR text = nullptr;
-  if (FAILED(device->GetId(&text))) return {};
-  std::wstring id = text;
-  CoTaskMemFree(text);
-  return id;
 }
 
 }  // namespace
