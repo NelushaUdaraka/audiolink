@@ -19,7 +19,7 @@ const powershell = (command) =>
 
 /** The command that Windows runs at sign-in, or '' when there is none. */
 const startupCommand = () =>
-  powershell(`(Get-Item '${RUN_KEY}').GetValue('electron.app.AudioLink', '')`);
+  powershell(`if (Test-Path '${RUN_KEY}') { (Get-Item '${RUN_KEY}').GetValue('electron.app.AudioLink', '') }`);
 
 async function until(what, check) {
   for (let i = 0; i < 40; i++) {
@@ -150,7 +150,7 @@ console.log('A start by the user is never minimized');
 
 // Windows keeps the entry but marks it when the user turns it off in Task Manager.
 const approved = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run';
-powershell(`if (-not (Test-Path '${approved}')) { New-Item '${approved}' | Out-Null }; Set-ItemProperty '${approved}' 'electron.app.AudioLink' ([byte[]](3,0,0,0,0,0,0,0,0,0,0,0)) -Type Binary`);
+powershell(`if (-not (Test-Path '${approved}')) { New-Item '${approved}' -Force | Out-Null }; Set-ItemProperty '${approved}' 'electron.app.AudioLink' ([byte[]](3,0,0,0,0,0,0,0,0,0,0,0)) -Type Binary`);
 assert.equal(await inPage('window.electronAPI.getStartWithWindows()'), false);
 assert.equal(await toggle('start-with-windows-toggle'), true);
 console.log('A change in Task Manager shows in Settings, and Settings can turn it on again');
