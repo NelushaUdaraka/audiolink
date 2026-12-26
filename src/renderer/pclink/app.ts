@@ -248,7 +248,7 @@ function showFind(): void {
     )
   );
   $('searching').hidden = view.peers.length > 0;
-  $<HTMLInputElement>('auto-connect').checked = view.autoConnect;
+  $<HTMLInputElement>('auto-connect').checked = view.connectAtStart;
 }
 
 function showSettings(): void {
@@ -328,7 +328,7 @@ $('manual').addEventListener('submit', (event) => {
   api.connectAddress($<HTMLInputElement>('address').value);
 });
 $('auto-connect').addEventListener('change', () =>
-  api.saveSettings({ autoConnect: $<HTMLInputElement>('auto-connect').checked })
+  api.saveSettings({ connectAtStart: $<HTMLInputElement>('auto-connect').checked })
 );
 $('latency').addEventListener('input', () => text('latency-value', `${$<HTMLInputElement>('latency').value} ms`));
 $('latency').addEventListener('change', () => api.setLatency(Number($<HTMLInputElement>('latency').value)));

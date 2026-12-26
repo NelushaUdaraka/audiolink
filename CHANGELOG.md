@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-26
+
+### Changed
+- PC Link connects to the last PC when AudioLink opens, without opening PC Link first. This also works when Windows starts AudioLink minimized. It is now on for everyone, and **Connect automatically when AudioLink starts** in PC Link turns it off
+- With that setting on, a PC stays ready for the last PC while AudioLink runs, also after a disconnect or when the other PC was off for a long time. Before, it had to open PC Link again
+
 ## [0.20.1] - 2026-12-26
 
 ### Fixed

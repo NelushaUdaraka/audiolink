@@ -8,7 +8,8 @@ export function loadPcLinkSettings(): PcLinkSettings {
     id: randomUUID(),
     role: 'gaming',
     latencyMs: 40,
-    autoConnect: false,
+    // Up to 0.20.1 this was "autoConnect", off unless the user found it.
+    connectAtStart: true,
     lastPeerId: '',
     adapter: '',
     discoveryPort: DEFAULT_DISCOVERY_PORT,

@@ -123,7 +123,7 @@ export interface PcLinkSettings extends PcChoices {
   id: string;
   role: Role;
   latencyMs: number;
-  autoConnect: boolean;
+  connectAtStart: boolean;
   lastPeerId: string;
   /** Adapter name, empty for automatic. */
   adapter: string;
@@ -156,7 +156,7 @@ export interface PcLinkView {
   local: PcInfo;
   remote: PcInfo | null;
   peers: (Peer & { paired: boolean })[];
-  autoConnect: boolean;
+  connectAtStart: boolean;
   adapter: string;
   adapters: NetworkAdapter[];
   discoveryPort: number;
@@ -167,7 +167,7 @@ export interface PcLinkView {
 export type LocalReport = Partial<
   Pick<PcInfo, 'outputs' | 'mics' | 'virtualMic' | 'outputNotice' | 'micNotice'>
 >;
-export type LocalSettings = Partial<Pick<PcLinkSettings, 'autoConnect' | 'adapter' | 'discoveryPort'>>;
+export type LocalSettings = Partial<Pick<PcLinkSettings, 'connectAtStart' | 'adapter' | 'discoveryPort'>>;
 
 export interface PcLinkAPI {
   getView: () => Promise<PcLinkView>;
