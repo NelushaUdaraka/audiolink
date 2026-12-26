@@ -69,3 +69,20 @@ jobs:
           name: AudioLink-Setup
           path: dist/AudioLink*Setup*.exe
           retention-days: 30
+
+  sound:
+    # Checks what the capture helper hears, on a virtual sound card.
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build capture helper
+        run: node scripts/build-capture-helper.mjs
+
+      - name: Install a virtual sound card
+        uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+
+      - name: Test what is captured
+        run: node scripts/smoke-test-capture-helper.mjs --sound
