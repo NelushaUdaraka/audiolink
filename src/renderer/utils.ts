@@ -34,7 +34,7 @@ export function showToast(message: string, type: '' | 'error' | 'success' = ''):
   toastTimeout = setTimeout(() => {
     toast!.classList.remove('show');
     toastTimeout = null;
-  }, 3000);
+  }, Math.max(3000, message.length * 70));  // Long texts need time to read
 }
 
 // Safety net: if a toast is still visible when the window regains focus but

@@ -7,6 +7,7 @@ import type { BlacklistEntry, HotkeySettings, UpdateCheck } from '../types';
 import { initServer, stopServer, getIsServerRunning, getServerListenerCount, setServerStateCallback, setBlacklistChangedCallback } from './server';
 import { initBroadcast, stopBroadcast, getIsBroadcastRunning, getBroadcastListenerCount, setBroadcastStateCallback, setBcBlacklistChangedCallback } from './broadcast';
 import { getIsClientConnected, getClientSummary, setClientStateCallback, openClient, startDiscoverySession, stopDiscoverySession, toggleMute, adjustVolume, disconnectClient } from './client';
+import { getRoutingSummary, initRouting, stopRouting } from './routing';
 
 // ─── Titlebar icon ────────────────────────────────────────────────────────────
 ($('titlebar-icon') as HTMLImageElement).src = iconUrl;
@@ -159,6 +160,8 @@ function getRunningModes(): RunningMode[] {
       stop: { label: client.title === 'Connecting' ? 'Cancel' : 'Disconnect', run: disconnectClient },
     });
   if (isPcLinkConnected) running.push({ title: 'PC Link connected', detail: 'Audio runs between the two PCs' });
+  const routing = getRoutingSummary();
+  if (routing) running.push({ title: 'Audio routing', detail: routing, stop: { label: 'Stop routing', icon: 'stop', run: stopRouting } });
   return running;
 }
 
@@ -174,6 +177,8 @@ function updateHomeIndicators(): void {
   show('broadcast', getIsBroadcastRunning() ? live(getBroadcastListenerCount()) : null);
   show('client', client && `${client.title}, ${client.name}`);
   show('pclink', isPcLinkConnected ? 'Connected' : null);
+  const routing = getRoutingSummary();
+  show('routing', routing && `Running, ${routing}`);
   $('client-mode-default').hidden = client !== null;
 
   // The top line describes the first running mode and names the others
@@ -187,7 +192,7 @@ function updateHomeIndicators(): void {
   // Drives the home logo animation: it only moves while audio is live
   document.body.classList.toggle(
     'is-live',
-    getIsServerRunning() || getIsBroadcastRunning() || getIsClientConnected() || isPcLinkConnected
+    getIsServerRunning() || getIsBroadcastRunning() || getIsClientConnected() || isPcLinkConnected || routing !== null
   );
 }
 
@@ -205,6 +210,8 @@ api.onPcLinkConnected((connected) => {
   isPcLinkConnected = connected;
   updateHomeIndicators();
 });
+
+initRouting(updateHomeIndicators, () => isPcLinkConnected);
 
 // ─── Blacklist management ─────────────────────────────────────────────────────
 function renderBlacklist(entries: BlacklistEntry[]): void {
@@ -254,6 +261,11 @@ $('btn-pclink').addEventListener('click', () => {
   showView('view-pclink');
 });
 
+$('btn-routing').addEventListener('click', () => {
+  stopDiscoverySession();
+  showView('view-routing');
+});
+
 // PC Link is a separate page that covers its view. The view has no size while
 // another view is open, so its size also says when to hide the page.
 function placePcLink(): void {
@@ -268,6 +280,7 @@ $('btn-client-mode').addEventListener('click', openClient);
 // ─── Back navigation — does NOT stop the stream ───────────────────────────────
 $('btn-back-server').addEventListener('click', goHome);
 $('btn-back-broadcast').addEventListener('click', goHome);
+$('btn-back-routing').addEventListener('click', goHome);
 api.onPcLinkBack(goHome);
 
 $('btn-back-client').addEventListener('click', goHome);

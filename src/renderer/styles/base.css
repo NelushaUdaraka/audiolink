@@ -65,6 +65,16 @@
   --mode-client-soft: rgba(236, 72, 153, 0.14);
   --mode-pclink: #4ADE80;
   --mode-pclink-soft: rgba(34, 197, 94, 0.14);
+  --mode-routing: #FB923C;
+  --mode-routing-soft: rgba(249, 115, 22, 0.15);
+
+  /* Cables of audio routing, in the order of CABLE_COLORS */
+  --cable-1: #A78BFA;
+  --cable-2: #FB923C;
+  --cable-3: #2DD4BF;
+  --cable-4: #F472B6;
+  --cable-5: #60A5FA;
+  --cable-6: #FACC15;
 
   /* Controls */
   --slider-track: #34344E;
@@ -185,6 +195,15 @@ body.theme-light {
   --mode-client-soft: rgba(219, 39, 119, 0.09);
   --mode-pclink: #15803D;
   --mode-pclink-soft: rgba(21, 128, 61, 0.1);
+  --mode-routing: #C2410C;
+  --mode-routing-soft: rgba(234, 88, 12, 0.1);
+
+  --cable-1: #7C3AED;
+  --cable-2: #EA580C;
+  --cable-3: #0D9488;
+  --cable-4: #DB2777;
+  --cable-5: #2563EB;
+  --cable-6: #A16207;
 
   --slider-track: #DCE0EA;
   --toggle-off: #E2E5EE;

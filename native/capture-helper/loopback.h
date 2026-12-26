@@ -1,4 +1,4 @@
-// Opens WASAPI loopback streams: 48 kHz stereo, whatever the device uses.
+// Opens WASAPI recording streams: 48 kHz stereo, whatever the device uses.
 #pragma once
 
 #include <windows.h>
@@ -23,11 +23,14 @@ struct LoopbackStream {
   LoopbackStream() = default;
   LoopbackStream(const LoopbackStream&) = delete;
   LoopbackStream& operator=(const LoopbackStream&) = delete;
-  ~LoopbackStream() {
+  ~LoopbackStream() { close(); }
+
+  void close() {
     if (client) client->Stop();
     reader.Reset();
     client.Reset();
     if (ready) CloseHandle(ready);
+    ready = nullptr;
   }
 };
 
@@ -103,7 +106,8 @@ inline HRESULT activateProcessLoopback(DWORD pid, bool include, IAudioClient** c
 }
 
 // `step` names the call that failed.
-inline HRESULT startLoopback(LoopbackStream& stream, WORD formatTag, const char*& step) {
+inline HRESULT startLoopback(LoopbackStream& stream, WORD formatTag, const char*& step,
+                             DWORD kind = AUDCLNT_STREAMFLAGS_LOOPBACK) {
   WAVEFORMATEX format{};
   format.wFormatTag = formatTag;
   format.nChannels = kChannels;
@@ -116,7 +120,7 @@ inline HRESULT startLoopback(LoopbackStream& stream, WORD formatTag, const char*
   step = "initialize";
   HRESULT hr = stream.client->Initialize(
       AUDCLNT_SHAREMODE_SHARED,
-      AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
+      kind | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
           AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
       kBuffer, 0, &format, nullptr);
   if (FAILED(hr)) return hr;
@@ -131,11 +135,13 @@ inline HRESULT startLoopback(LoopbackStream& stream, WORD formatTag, const char*
   return stream.client->Start();
 }
 
-// Signed 16-bit audio of one process tree, or of everything except that tree.
-inline HRESULT openProcessLoopback(DWORD pid, bool include, LoopbackStream& stream, const char*& step) {
+// Audio of one process tree, or of everything except that tree. Signed 16-bit
+// unless `formatTag` asks for 32-bit float.
+inline HRESULT openProcessLoopback(DWORD pid, bool include, LoopbackStream& stream, const char*& step,
+                                   WORD formatTag = WAVE_FORMAT_PCM) {
   step = "activate";
   const HRESULT hr = activateProcessLoopback(pid, include, stream.client.GetAddressOf());
-  return FAILED(hr) ? hr : startLoopback(stream, WAVE_FORMAT_PCM, step);
+  return FAILED(hr) ? hr : startLoopback(stream, formatTag, step);
 }
 
 // 32-bit float audio of everything that one output device plays.
@@ -144,4 +150,12 @@ inline HRESULT openDeviceLoopback(IMMDevice* device, LoopbackStream& stream) {
   const HRESULT hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
                                       reinterpret_cast<void**>(stream.client.GetAddressOf()));
   return FAILED(hr) ? hr : startLoopback(stream, WAVE_FORMAT_IEEE_FLOAT, step);
+}
+
+// 32-bit float audio of a microphone or other recording device.
+inline HRESULT openMicrophone(IMMDevice* device, LoopbackStream& stream) {
+  const char* step = "";
+  const HRESULT hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                                      reinterpret_cast<void**>(stream.client.GetAddressOf()));
+  return FAILED(hr) ? hr : startLoopback(stream, WAVE_FORMAT_IEEE_FLOAT, step, 0);
 }

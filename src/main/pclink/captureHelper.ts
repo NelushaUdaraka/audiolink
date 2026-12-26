@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { FrameAligner, LineReader } from './pcm';
 import type { CallState, CaptureStatus, CaptureTarget, OpenApp } from '../../pclink-types';
 
-function helperPath(): string {
+export function helperPath(): string {
   if (process.env.AUDIOLINK_CAPTURE_HELPER) return process.env.AUDIOLINK_CAPTURE_HELPER;
   const folder = app.isPackaged
     ? path.join(process.resourcesPath, 'capture-helper')

@@ -3,14 +3,14 @@ import os from 'node:os';
 import fs from 'node:fs';
 import { mainWindow, setMinimizeToTray } from '../window';
 import { loadSettings, saveSettings } from '../settings';
-import { withoutPairing } from '../pclink/settings';
+import { portableSettings } from '../pclink/settings';
 import { getLocalIP } from './discovery';
 import type { AppSettings, BlacklistEntry } from '../../types';
 
 export function registerWindowIpc(): void {
   ipcMain.handle('get-local-ip', (): string => getLocalIP());
   ipcMain.handle('get-host-name', (): string => os.hostname());
-  ipcMain.handle('get-settings', (): AppSettings => withoutPairing(loadSettings()));
+  ipcMain.handle('get-settings', (): AppSettings => portableSettings(loadSettings()));
   ipcMain.handle('save-settings', (_e, partial: Partial<AppSettings>) => saveSettings(partial));
 
   ipcMain.handle('set-minimize-to-tray', (_e, enabled: boolean) => setMinimizeToTray(enabled));
@@ -26,7 +26,7 @@ export function registerWindowIpc(): void {
     });
     if (canceled || !filePath) return { success: false };
     try {
-      fs.writeFileSync(filePath, JSON.stringify(withoutPairing(loadSettings()), null, 2), 'utf-8');
+      fs.writeFileSync(filePath, JSON.stringify(portableSettings(loadSettings()), null, 2), 'utf-8');
       return { success: true };
     } catch (err) {
       return { success: false, error: (err as Error).message };
@@ -43,8 +43,8 @@ export function registerWindowIpc(): void {
     try {
       const raw = fs.readFileSync(filePaths[0], 'utf-8');
       const imported = JSON.parse(raw) as Partial<AppSettings>;
-      saveSettings(withoutPairing(imported as AppSettings));
-      return { success: true, settings: withoutPairing(loadSettings()) };
+      saveSettings(portableSettings(imported as AppSettings));
+      return { success: true, settings: portableSettings(loadSettings()) };
     } catch (err) {
       return { success: false, error: (err as Error).message };
     }
