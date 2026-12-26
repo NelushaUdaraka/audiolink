@@ -1,7 +1,8 @@
 // Tries audio routing on this PC: copies a playing app to a second output,
 // changes the app's volume, moves the app, and puts everything back.
 //   routing-test                 asks what to use and what you hear
-//   routing-test --auto PID      uses that app and the first other output, asks nothing
+//   routing-test --auto PID      asks nothing. The copy plays on the app's own output,
+//                                because a test machine can have a single sound card
 
 #include "app_output.h"
 #include "audio_sessions.h"
@@ -52,6 +53,7 @@ std::string number(double value, const char* format = "%.2f") {
 }
 
 std::string code(HRESULT hr) {
+  if (hr == AUDCLNT_E_DEVICE_IN_USE) return "another program uses this output for itself";
   char text[16];
   std::snprintf(text, sizeof(text), "0x%08lx", static_cast<unsigned long>(hr));
   return text;
@@ -171,7 +173,7 @@ int waitForMove(DWORD pid, const std::wstring& device, const Devices& devices) {
 // ─── The test ───────────────────────────────────────────────────────────────
 
 void testCopy(DWORD pid, IMMDevice* target, const std::vector<AppSession>& sessions) {
-  print("\n1. Copy the app to the second output at half volume\n");
+  print("\n1. Copy the app to %s output at half volume\n", automatic ? "the same" : "the second");
   auto cable = std::make_shared<Cable>();
   cable->volume = kCopyVolume;
   AppRecorder recorder;
@@ -180,7 +182,7 @@ void testCopy(DWORD pid, IMMDevice* target, const std::vector<AppSession>& sessi
   sessions.front().volume->GetMasterVolume(&before);
   recorder.setAppVolume(before);
   HRESULT hr = player.start(target, {cable});
-  if (FAILED(hr)) return result(false, "Open the second output", code(hr));
+  if (FAILED(hr)) return result(false, "Open the output", code(hr));
   hr = recorder.start(pid, {cable});
   if (FAILED(hr)) return result(false, "Record the app", code(hr));
   Sleep(1000);
@@ -301,7 +303,7 @@ int run(DWORD pid) {
     result(false, "Find the app", "it stopped playing");
     return 1;
   }
-  testCopy(app.pid, devices.at(second).Get(), sessions);
+  testCopy(app.pid, devices.at(automatic ? app.device : second).Get(), sessions);
   restore();
   testMove(app.pid, app.device, second, devices);
   return failures == 0 ? 0 : 1;
@@ -316,7 +318,7 @@ int wmain(int argc, wchar_t** argv) {
     pid = std::wcstoul(argv[2], nullptr, 10);
   }
   SetConsoleOutputCP(CP_UTF8);
-  if (!automatic) report = _wfopen(L"routing-test-result.txt", L"wb");
+  if (!automatic && _wfopen_s(&report, L"routing-test-result.txt", L"wb") != 0) report = nullptr;
   SetConsoleCtrlHandler(onClose, TRUE);
   CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   print("AudioLink routing test\n\n");
@@ -325,7 +327,10 @@ int wmain(int argc, wchar_t** argv) {
   print("\n%s\n", failures == 0 ? "Everything worked." : "Some parts did not work. See PROBLEM above.");
   if (report) {
     std::fclose(report);
-    std::cout << "The result is saved in routing-test-result.txt, next to this program.\nPress Enter to close." << std::flush;
+    std::cout << "The result is saved in routing-test-result.txt, next to this program.\n";
+  }
+  if (!automatic) {
+    std::cout << "Press Enter to close." << std::flush;
     std::string line;
     std::getline(std::cin, line);
   }
