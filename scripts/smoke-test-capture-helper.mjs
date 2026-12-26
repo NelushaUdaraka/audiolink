@@ -87,7 +87,7 @@ async function testSound() {
     await wait(1000);
     const pid = target === undefined ? idle.pid : started[target].pid;
     const { code, events, data } = await run(['capture', '--pid', String(pid), '--mode', mode], milliseconds, () => meanwhile?.(started));
-    if (events.includes('DBG')) console.log(events); // DEBUG
+    if (events.includes('DBG')) console.log(`DBG raw peak ${peak(data)}\n${events}`); // DEBUG
     stopPlayers();
     const states = [...events.matchAll(/"state":"(\w+)"/g)].map(([, state]) => state);
     const result = { call: level(data, CALL), media: level(data, MEDIA), states: states.join(' ') };

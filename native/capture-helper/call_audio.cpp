@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <set>
 
 namespace {
@@ -11,6 +12,8 @@ namespace {
 constexpr DWORD kTickMs = 50;
 constexpr int kTicksPerScan = 5;
 constexpr float kAudible = 0.002f;
+// Process loopback gives faint noise, not zeros, in place of hidden audio.
+constexpr int kHeard = 8;
 // A call is hidden after this many ticks with a moving meter and a silent capture.
 constexpr int kHiddenTicks = 4;
 // Process loopback needs a moment before its first sound arrives.
@@ -209,6 +212,7 @@ void CallAudio::scan(IMMDeviceEnumerator* enumerator) {
       ComPtr<IAudioSessionControl2> details;
       if (FAILED(list->GetSession(i, &session.control)) || !active(session.control.Get()) ||
           FAILED(session.control.As(&details)) || FAILED(details->GetProcessId(&session.pid)) || session.pid == 0 ||
+          session.pid == GetCurrentProcessId() ||  // Our own recording shows up as a session too.
           FAILED(session.control.As(&session.meter)))
         continue;
       session.device = id;
@@ -241,7 +245,8 @@ bool CallAudio::isHidden(const Session& session, float peak) {
     if (FAILED(probe->stream.reader->GetBuffer(&data, &frames, &flags, nullptr, nullptr))) break;
     const auto* samples = reinterpret_cast<const int16_t*>(data);
     if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT) &&
-        std::any_of(samples, samples + static_cast<size_t>(frames) * kChannels, [](int16_t s) { return s != 0; }))
+        std::any_of(samples, samples + static_cast<size_t>(frames) * kChannels, 
+                    [](int16_t sample) { return std::abs(sample) >= kHeard; }))
       probe->lastSound = now;
     probe->stream.reader->ReleaseBuffer(frames);
   }
