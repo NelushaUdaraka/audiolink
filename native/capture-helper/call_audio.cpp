@@ -40,9 +40,13 @@ bool active(IAudioSessionControl* control) {
 
 // ─── One output device ──────────────────────────────────────────────────────
 
-std::shared_ptr<DeviceRecorder> DeviceRecorder::open(IMMDevice* device) {
+std::shared_ptr<DeviceRecorder> DeviceRecorder::open(IMMDevice* device, HRESULT& hr, bool recordingDevice) {
   auto recorder = std::make_shared<DeviceRecorder>();
-  if (FAILED(openDeviceLoopback(device, recorder->stream_))) return nullptr;
+  hr = recordingDevice ? openMicrophone(device, recorder->stream_) : openDeviceLoopback(device, recorder->stream_);
+  if (FAILED(hr)) return nullptr;
+  recorder->target_ = kQueueStart;
+  recorder->recentGains_.fill(1);
+  if (recordingDevice) return recorder;
   ComPtr<IAudioEndpointVolume> volume;
   DWORD hardware = 0;
   if (SUCCEEDED(device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr,
@@ -51,7 +55,6 @@ std::shared_ptr<DeviceRecorder> DeviceRecorder::open(IMMDevice* device) {
     recorder->volume_ = volume;
   if (recorder->volume_) device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr,
                                           reinterpret_cast<void**>(recorder->meter_.GetAddressOf()));
-  recorder->target_ = kQueueStart;
   recorder->recentGains_.fill(recorder->volumeGain());
   return recorder;
 }
@@ -85,16 +88,40 @@ bool DeviceRecorder::read() {
   return SUCCEEDED(hr);
 }
 
-bool DeviceRecorder::addTo(float* mix, UINT32 frames) {
-  if (!read()) return false;
-
-  // The volume can change before or after the samples it applies to, so the
-  // lowest recent gain is the one that can never be too loud.
+void DeviceRecorder::noteVolume() {
   recentGains_[packets_ % recentGains_.size()] = volumeGain();
   float peak = 0;
   if (meter_) meter_->GetPeakValue(&peak);
   recentPeaks_[packets_ % recentPeaks_.size()] = peak;
   packets_++;
+}
+
+float DeviceRecorder::gainFor(const float* samples, size_t count) const {
+  // The volume can change before or after the samples it applies to, so the
+  // lowest recent gain is the one that can never be too loud.
+  const float gain = *std::min_element(recentGains_.begin(), recentGains_.end());
+  if (gain <= 1) return gain;
+  // The meter reads the level before the volume control. Staying near it keeps
+  // the sound safe on a device that does not apply its volume before loopback.
+  float loudest = 0;
+  for (size_t i = 0; i < count; i++) loudest = std::max(loudest, std::fabs(samples[i]));
+  const float limit = 1.25f * *std::max_element(recentPeaks_.begin(), recentPeaks_.end());
+  return gain * loudest > limit ? std::max(1.0f, limit / loudest) : gain;
+}
+
+bool DeviceRecorder::takeAll(std::vector<float>& samples) {
+  samples.clear();
+  if (!read()) return false;
+  noteVolume();
+  samples.swap(queue_);
+  const float gain = gainFor(samples.data(), samples.size());
+  for (float& sample : samples) sample *= gain;
+  return true;
+}
+
+bool DeviceRecorder::addTo(float* mix, UINT32 frames) {
+  if (!read()) return false;
+  noteVolume();
 
   size_t queued = queue_.size() / kChannels;
   if (queued > kQueueLimit) {
@@ -123,16 +150,7 @@ bool DeviceRecorder::addTo(float* mix, UINT32 frames) {
     return true;
   }
 
-  // The meter reads the level before the volume control. Staying near it keeps
-  // the sound safe on a device that does not apply its volume before loopback.
-  float gain = *std::min_element(recentGains_.begin(), recentGains_.end());
-  if (gain > 1) {
-    float loudest = 0;
-    for (size_t i = 0; i < take * kChannels; i++) loudest = std::max(loudest, std::fabs(queue_[i]));
-    const float limit = 1.25f * *std::max_element(recentPeaks_.begin(), recentPeaks_.end());
-    if (gain * loudest > limit) gain = std::max(1.0f, limit / loudest);
-  }
-
+  const float gain = gainFor(queue_.data(), take * kChannels);
   const double stride = static_cast<double>(take) / frames;
   for (UINT32 i = 0; i < frames; i++) {
     const double position = i * stride;
@@ -307,7 +325,8 @@ void CallAudio::check() {
     for (const std::wstring& id : inUse) {
       const auto device = devices_.find(id);
       if (!usable(id) || wanted.count(id) || device == devices_.end()) continue;
-      if (auto recorder = DeviceRecorder::open(device->second.Get())) wanted.emplace(id, recorder);
+      HRESULT hr;
+      if (auto recorder = DeviceRecorder::open(device->second.Get(), hr)) wanted.emplace(id, recorder);
     }
 
     state = "shared";

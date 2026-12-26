@@ -36,6 +36,13 @@ async function run(args, milliseconds, meanwhile = () => {}) {
   return { code, events: events.trim(), data: Buffer.concat(output) };
 }
 
+const devices = JSON.parse(execFileSync(helper, ['devices'], { encoding: 'utf8' }));
+if (!Array.isArray(devices)) throw new Error('devices did not print an array');
+console.log(`devices: ${devices.map(({ label, input }) => `${label} (${input ? 'input' : 'output'})`).join(', ') || 'none'}`);
+const unplugged = await run(['capture', '--device', '{0.0.0.00000000}.{00000000-0000-0000-0000-000000000000}'], 200);
+if (!unplugged.events.includes('target-exited')) throw new Error(`missing device: ${unplugged.events}`);
+console.log('capture of a missing device: reported');
+
 const foreground = await run(['foreground'], 1000);
 if (foreground.code !== 0) throw new Error(`foreground failed: ${foreground.events}`);
 console.log(`foreground: ${foreground.data.toString().trim() || 'no app in front'}`);
@@ -101,7 +108,7 @@ async function testSound() {
   const CARD_GAPS = 4;
 
   const failures = [];
-  const scenario = async (name, expected, { players: start, target, mode = 'exclude', volume = '0', milliseconds = 4000, meanwhile }) => {
+  const scenario = async (name, expected, { players: start, target, mode = 'exclude', device, volume = '0', milliseconds = 4000, meanwhile }) => {
     setVolume('unmute');
     setVolume(volume);
     const started = start.map(([kind, frequency]) => play(kind, frequency));
@@ -110,13 +117,14 @@ async function testSound() {
     players.add(idle);
     await wait(1000);
     const pid = target === undefined ? idle.pid : started[target].pid;
-    const { code, events, data } = await run(['capture', '--pid', String(pid), '--mode', mode], milliseconds, () => meanwhile?.(started));
+    const source = device ? ['--device', device] : ['--pid', String(pid), '--mode', mode];
+    const { code, events, data } = await run(['capture', ...source], milliseconds, () => meanwhile?.(started));
     stopPlayers();
     const states = [...events.matchAll(/"state":"(\w+)"/g)].map(([, state]) => state);
     const result = { call: level(data, CALL), media: level(data, MEDIA), states: states.join(' ') };
     const near = (value, wanted) => (wanted ? Math.abs(value / PLAYED - 1) < 0.15 : value < 0.002);
     const missing = expected.call || expected.media ? gaps(data) : [];
-    const ok = code === 0 && missing.length <= (expected.states.includes('sent') ? CARD_GAPS : 0) && near(result.call, expected.call) && near(result.media, expected.media) && result.states === expected.states;
+    const ok = code === 0 && missing.length <= (device || expected.states.includes('sent') ? CARD_GAPS : 0) && near(result.call, expected.call) && near(result.media, expected.media) && result.states === expected.states;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: call ${result.call.toFixed(4)}, media ${result.media.toFixed(4)}, states "${result.states}", gaps at ms [${missing}]`);
     if (!ok) failures.push(`${name}, expected ${JSON.stringify(expected)}, events ${events}`);
   };
@@ -142,6 +150,14 @@ async function testSound() {
     await scenario('own sound on the same device', { call: false, media: false, states: 'shared' }, { players: both, target: 1 });
     await scenario('one app with a call', { call: false, media: false, states: 'app' }, { players: both, target: 0, mode: 'include' });
     await scenario('one app with media', { call: false, media: true, states: '' }, { players: both, target: 1, mode: 'include' });
+    // The virtual card plays what its output gets on its own input.
+    for (const input of [false, true]) {
+      const device = devices.find((entry) => entry.input === input && entry.label.startsWith('CABLE'));
+      if (!device) throw new Error(`No ${input ? 'input' : 'output'} device to test`);
+      const options = { players: both, device: device.id };
+      await scenario(`device ${device.label}`, { call: true, media: true, states: '' }, options);
+      if (!input) await scenario('device at low volume', { call: true, media: true, states: '' }, { ...options, volume: '-30' });
+    }
   } finally {
     stopPlayers();
     if (failures.length > 0) {

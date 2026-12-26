@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-26
+
+### Added
+- PC Link can send a whole audio device: everything that an output device plays, or an input device such as a microphone or line-in. The devices are in the list with the apps, and either PC can choose one. If the device is unplugged, PC Link waits for it
+
 ## [0.19.0] - 2026-12-26
 
 ### Added

@@ -3,6 +3,10 @@ export interface DropdownOption {
   label: string;
   /** Image URL shown before the label. */
   image?: string;
+  /** Icon shown when there is no image, instead of the one of the dropdown. */
+  icon?: string;
+  /** Heading above the first option of a group. */
+  group?: string;
 }
 
 /**
@@ -46,7 +50,7 @@ export class Dropdown {
     this.list.addEventListener('mousedown', (event) => event.preventDefault());
     this.list.addEventListener('click', (event) => {
       const item = (event.target as HTMLElement).closest('li');
-      if (item) this.select([...this.list.children].indexOf(item));
+      if (item) this.select(this.items().indexOf(item));
     });
     window.addEventListener('resize', () => this.close());
     this.close();
@@ -73,7 +77,7 @@ export class Dropdown {
     image.className = 'dropdown-icon';
     image.setAttribute('aria-hidden', 'true');
     if (image instanceof HTMLImageElement) image.src = option.image!;
-    else image.innerHTML = this.icon;
+    else image.innerHTML = option.icon ?? this.icon;
     const label = document.createElement('span');
     label.className = 'dropdown-label';
     label.textContent = option.label;
@@ -106,25 +110,36 @@ export class Dropdown {
     this.button.removeAttribute('aria-activedescendant');
   }
 
+  /** The options in the list, without the headings. */
+  private items(): HTMLLIElement[] {
+    return [...this.list.querySelectorAll<HTMLLIElement>('li[role=option]')];
+  }
+
   private render(): void {
     this.active = Math.min(this.active, this.options.length - 1);
     this.list.replaceChildren(
-      ...this.options.map((option, index) => {
+      ...this.options.flatMap((option, index) => {
         const item = document.createElement('li');
         item.id = `${this.list.id}-${index}`;
         item.setAttribute('role', 'option');
         item.setAttribute('aria-selected', String(option.value === this.value));
         item.append(...this.content(option));
-        return item;
+        if (!option.group || option.group === this.options[index - 1]?.group) return [item];
+        const heading = document.createElement('li');
+        heading.className = 'dropdown-group';
+        heading.setAttribute('role', 'presentation');
+        heading.textContent = option.group;
+        return [heading, item];
       })
     );
     this.highlight(this.active);
   }
 
   private highlight(index: number): void {
-    this.list.children[this.active]?.classList.remove('active');
+    const items = this.items();
+    items[this.active]?.classList.remove('active');
     this.active = index;
-    const item = this.list.children[index];
+    const item = items[index];
     if (!item) return;
     item.classList.add('active');
     item.scrollIntoView({ block: 'nearest' });

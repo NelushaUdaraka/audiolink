@@ -13,6 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { mainWindow } from '../window';
 import { listAdapters } from './adapters';
+import { listSourceDevices } from './captureHelper';
 import { latency, pcChoices } from './messages';
 import { PcLinkService } from './service';
 import { loadPcLinkSettings, savePcLinkSettings } from './settings';
@@ -71,9 +72,10 @@ function createPage(): void {
     listAdapters,
     onChange: changed,
     onSignal: (signal) => page?.webContents.send('pclink:signal', signal),
-    onRefreshApps: () => void refreshApps(),
+    onRefreshApps: () => void refreshSources(),
   });
   service.start();
+  void refreshDevices();
 
   if (process.env.ELECTRON_RENDERER_URL) {
     void created.webContents.loadURL(`${process.env.ELECTRON_RENDERER_URL}/pclink.html`);
@@ -160,7 +162,16 @@ function closeAudioPort(): void {
   source?.stop();
 }
 
-async function refreshApps(): Promise<void> {
+async function refreshDevices(): Promise<void> {
+  try {
+    service?.report({ sourceDevices: await listSourceDevices() });
+  } catch (err) {
+    console.error('PC Link could not list devices:', err);
+  }
+}
+
+async function refreshSources(): Promise<void> {
+  void refreshDevices();
   try {
     service?.report({ apps: await listAppOptions() });
   } catch (err) {

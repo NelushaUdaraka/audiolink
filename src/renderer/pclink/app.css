@@ -99,7 +99,8 @@ main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: 
 .dropdown-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dropdown-list { position: fixed; inset: auto; margin: 0; padding: 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); box-shadow: var(--shadow-pop); overflow-y: auto; }
 .dropdown-list li { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; border-radius: var(--radius-xs); font-size: var(--fs-sm); cursor: pointer; }
-.dropdown-list li:hover, .dropdown-list li.active { background: var(--hover); }
+.dropdown-list .dropdown-group { min-height: 26px; padding-top: 4px; color: var(--text-2); font-size: var(--fs-xs); cursor: default; }
+.dropdown-list li[role='option']:hover, .dropdown-list li.active { background: var(--hover); }
 .dropdown-list li[aria-selected='true'] { background: var(--accent-soft); }
 .dropdown-list li[aria-selected='true']:is(:hover, .active) { background: var(--accent-soft-2); }
 

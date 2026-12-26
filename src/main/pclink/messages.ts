@@ -9,6 +9,7 @@ import {
   type Role,
   type SharedState,
   type SourceChoice,
+  type SourceDevice,
 } from '../../pclink-types.ts';
 
 /** Raise this when an older version could not understand a message. */
@@ -53,10 +54,26 @@ export function latency(value: unknown): number | null {
 
 export function sourceChoice(value: unknown): SourceChoice | null {
   const source = fields(value);
+  const inside = source?.kind === 'device' ? source : source?.kind === 'all' ? fields(source.device) : null;
+  const chosen = inside && device(inside);
+  if (chosen) return { kind: 'device', ...chosen };
   if (source?.kind === 'all' || source?.kind === 'foreground') return { kind: source.kind };
   const path = text(source?.path, 1024);
   const title = text(source?.title, 1024);
   return source?.kind === 'app' && path !== null && title !== null ? { kind: 'app', path, title } : null;
+}
+
+/** A device travels inside "all audio", which versions before 0.20 understand. */
+function sentSource(source: SourceChoice): object {
+  return source.kind === 'device' ? { kind: 'all', device: { id: source.id, label: source.label } } : source;
+}
+
+/** The message as it travels, for linkMessage to read on the other PC. */
+export function sentMessage(message: LinkMessage): object {
+  if (message.t === 'info') return { ...message, info: { ...message.info, source: sentSource(message.info.source) } };
+  if (message.t === 'choose' && message.choices.source)
+    return { ...message, choices: { ...message.choices, source: sentSource(message.choices.source) } };
+  return message;
 }
 
 function list<T>(value: unknown, parse: (entry: Fields) => T | null): T[] {
@@ -72,6 +89,11 @@ function device(entry: Fields): DeviceOption | null {
   const id = text(entry.id);
   const label = text(entry.label);
   return id !== null && label !== null ? { id, label } : null;
+}
+
+function sourceDevice(entry: Fields): SourceDevice | null {
+  const known = device(entry);
+  return known && { ...known, input: entry.input === true };
 }
 
 function appOption(entry: Fields): AppOption | null {
@@ -92,6 +114,7 @@ export function pcInfo(value: unknown): PcInfo | null {
     micId: text(info.micId) ?? '',
     micOutputId: text(info.micOutputId) ?? '',
     apps: list(info.apps, appOption),
+    sourceDevices: list(info.sourceDevices, sourceDevice),
     outputs: list(info.outputs, device),
     mics: list(info.mics, device),
     virtualMic: text(info.virtualMic) ?? '',

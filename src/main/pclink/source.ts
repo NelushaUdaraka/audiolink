@@ -26,8 +26,9 @@ export class SourceCapture {
     this.capture = new AppCapture(onPcm, (status) => {
       if (status.state === 'capturing') this.onNotice('');
       else if (status.state === 'calls') this.onNotice(CALL_NOTICES[status.calls]);
-      else if (status.state === 'app-closed') {
+      else if (status.state === 'source-gone') {
         if (this.choice?.kind === 'app') void this.captureApp(this.choice);
+        else if (this.choice?.kind === 'device') this.lookAgain('Waiting for device', this.choice);
       } else {
         console.error('PC Link capture:', status.message);
         this.onNotice('This audio cannot be captured (PL-201). Some protected games block it; try All audio.');
@@ -38,8 +39,7 @@ export class SourceCapture {
   start(choice: SourceChoice): void {
     this.stop();
     this.choice = choice;
-    if (choice.kind === 'app') void this.captureApp(choice);
-    else this.capture.start(choice);
+    this.begin(choice);
   }
 
   stop(): void {
@@ -47,6 +47,17 @@ export class SourceCapture {
     clearTimeout(this.timer);
     this.capture.stop();
     this.onNotice('');
+  }
+
+  private begin(choice: SourceChoice): void {
+    if (choice.kind === 'app') void this.captureApp(choice);
+    else this.capture.start(choice);
+  }
+
+  private lookAgain(notice: string, choice: SourceChoice): void {
+    this.onNotice(notice);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.begin(choice), LOOK_AGAIN_MS);
   }
 
   private onNotice(notice: string): void {
@@ -62,9 +73,7 @@ export class SourceCapture {
       this.capture.start({ kind: 'app', pid: open.pid });
       return;
     }
-    this.onNotice('Waiting for app');
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => void this.captureApp(choice), LOOK_AGAIN_MS);
+    this.lookAgain('Waiting for app', choice);
   }
 }
 

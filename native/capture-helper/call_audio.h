@@ -28,19 +28,28 @@
 #include <thread>
 #include <vector>
 
-// Everything one output device plays, at the level before its volume control.
+// Everything one output device plays, at the level before its volume control,
+// or what a recording device hears.
 class DeviceRecorder {
  public:
-  static std::shared_ptr<DeviceRecorder> open(IMMDevice* device);
+  // Empty when it fails, with the reason in `hr`.
+  static std::shared_ptr<DeviceRecorder> open(IMMDevice* device, HRESULT& hr, bool recordingDevice = false);
 
   // Adds the next frames to `mix`. False once the device is gone.
   bool addTo(float* mix, UINT32 frames);
+  // Moves everything that has arrived to `samples`, without the queue that
+  // addTo keeps. False once the device is gone.
+  bool takeAll(std::vector<float>& samples);
+  // Signalled when there is something to take.
+  HANDLE ready() const { return stream_.ready; }
   // Tick count of the last sound, or 0.
   ULONGLONG lastSound() const { return lastSound_; }
 
  private:
   bool read();
   float volumeGain();
+  void noteVolume();
+  float gainFor(const float* samples, size_t count) const;
 
   LoopbackStream stream_;
   ComPtr<IAudioEndpointVolume> volume_;  // Empty when the device has its own volume control.

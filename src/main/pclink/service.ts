@@ -100,7 +100,7 @@ export class PcLinkService {
     const { source, outputId, micId, micOutputId } = this.settings;
     this.info = {
       source, outputId, micId, micOutputId,
-      apps: [], outputs: [], mics: [],
+      apps: [], sourceDevices: [], outputs: [], mics: [],
       virtualMic: '', sourceNotice: '', outputNotice: '', micNotice: '',
     };
   }
@@ -212,7 +212,7 @@ export class PcLinkService {
   }
 
   /** New facts about this PC: its devices, apps or notices. */
-  report(changes: LocalReport & Partial<Pick<PcInfo, 'apps' | 'sourceNotice'>>): void {
+  report(changes: LocalReport & Partial<Pick<PcInfo, 'apps' | 'sourceDevices' | 'sourceNotice'>>): void {
     this.info = { ...this.info, ...changes };
     this.infoChanged();
   }
