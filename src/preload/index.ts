@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron';
-import type { BlacklistEntry, DiscoveredServer, ElectronAPI, SignalingMessage, SignalingServerResult, StopServerResult } from '../types';
+import type { BlacklistEntry, DiscoveredServer, ElectronAPI, SignalingMessage, SignalingServerResult, StopServerResult, UpdateCheck } from '../types';
 
 const electronAPI: ElectronAPI = {
   // Window controls
@@ -101,6 +101,8 @@ const electronAPI: ElectronAPI = {
   onUpdateError: (callback: (message: string) => void): void => {
     ipcRenderer.on('update-error', (_e, message: string) => callback(message));
   },
+  getVersion: (): Promise<string> => ipcRenderer.invoke('get-version'),
+  checkForUpdates: (): Promise<UpdateCheck> => ipcRenderer.invoke('check-for-updates'),
   installUpdate: (): Promise<void> => ipcRenderer.invoke('install-update'),
   setAutoUpdate: (enabled: boolean): Promise<void> => ipcRenderer.invoke('set-auto-update', enabled),
 };

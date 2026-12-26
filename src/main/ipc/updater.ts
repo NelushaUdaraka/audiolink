@@ -2,12 +2,14 @@ import { app, dialog, ipcMain } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { mainWindow } from '../window';
 import { loadSettings, saveSettings } from '../settings';
+import type { UpdateCheck } from '../../types';
 
 const FIRST_CHECK_MS = 5000;
 /** AudioLink often runs in the tray for days, so look again now and then. */
 const CHECK_AGAIN_MS = 6 * 60 * 60 * 1000;
 
 let askedAbout = '';
+let asking = false;
 let updating = false;
 
 export function registerUpdateSettingsIpc(): void {
@@ -21,9 +23,28 @@ function check(): void {
   });
 }
 
-/** Asks once for each version. The bar in the main window stays as a reminder. */
-async function ask(version: string): Promise<void> {
-  if (askedAbout === version) return;
+/** Checks when the user presses the button in Settings, also with automatic updates off. */
+async function checkNow(): Promise<UpdateCheck> {
+  if (updating) return { status: 'updating' };
+  try {
+    const result = await autoUpdater.checkForUpdates();
+    // There is no result when AudioLink runs from source.
+    if (!result) return { status: 'unsupported' };
+    if (!result.isUpdateAvailable) return { status: 'current' };
+    const { version } = result.updateInfo;
+    // The user may have answered "Later" before, but now wants to know again.
+    if (!updating) void ask(version, true);
+    return { status: 'available', version };
+  } catch (err) {
+    console.error('Update check failed:', (err as Error).message);
+    return { status: 'failed' };
+  }
+}
+
+/** Asks once for each version, or again if the user checks. The bar in the main window stays as a reminder. */
+async function ask(version: string, again = false): Promise<void> {
+  if (asking || (askedAbout === version && !again)) return;
+  asking = true;
   askedAbout = version;
   const { response } = await dialog.showMessageBox({
     type: 'info',
@@ -35,6 +56,7 @@ async function ask(version: string): Promise<void> {
     cancelId: 1,
     noLink: true,
   });
+  asking = false;
   if (response === 0) update();
 }
 
@@ -54,6 +76,8 @@ function update(): void {
 
 export function initAutoUpdater(): void {
   ipcMain.handle('install-update', update);
+  ipcMain.handle('check-for-updates', checkNow);
+  ipcMain.handle('get-version', () => app.getVersion());
   if (!app.isPackaged) return;
 
   autoUpdater.autoDownload = false;

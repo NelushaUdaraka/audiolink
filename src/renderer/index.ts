@@ -3,7 +3,7 @@ import './styles/components.css';
 import './styles/views.css';
 import iconUrl from '../../build/icon.png';
 import { api, $, showView, showToast, setHero, syncSliderFill, createIcon, createDeviceRow } from './utils';
-import type { BlacklistEntry, HotkeySettings } from '../types';
+import type { BlacklistEntry, HotkeySettings, UpdateCheck } from '../types';
 import { initServer, stopServer, getIsServerRunning, getServerListenerCount, setServerStateCallback, setBlacklistChangedCallback } from './server';
 import { initBroadcast, stopBroadcast, getIsBroadcastRunning, getBroadcastListenerCount, setBroadcastStateCallback, setBcBlacklistChangedCallback } from './broadcast';
 import { getIsClientConnected, getClientSummary, setClientStateCallback, openClient, startDiscoverySession, stopDiscoverySession, toggleMute, adjustVolume, disconnectClient } from './client';
@@ -110,6 +110,27 @@ $<HTMLInputElement>('auto-update-toggle').addEventListener('change', async (e) =
   const enabled = (e.target as HTMLInputElement).checked;
   await api.setAutoUpdate(enabled);
   await api.saveSettings({ autoUpdate: enabled });
+});
+
+// ─── Check for updates ────────────────────────────────────────────────────────
+api.getVersion().then((version) => { $('app-version').textContent = `AudioLink ${version}`; });
+
+function describeUpdateCheck(check: UpdateCheck): string {
+  switch (check.status) {
+    case 'current':     return 'You have the latest version';
+    case 'available':   return `Version ${check.version} is available`;
+    case 'updating':    return 'The update is downloading';
+    case 'unsupported': return 'Only the installed app can update';
+    case 'failed':      return 'Could not check. Try again when you are online.';
+  }
+}
+
+$('btn-check-updates').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('btn-check-updates');
+  button.disabled = true;
+  $('update-status').textContent = 'Checking for updates...';
+  $('update-status').textContent = describeUpdateCheck(await api.checkForUpdates());
+  button.disabled = false;
 });
 
 // ─── Home indicators ──────────────────────────────────────────────────────────

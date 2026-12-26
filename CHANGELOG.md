@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.17.1] - 2026-12-26
 
+### Added
+- Settings shows the installed version and has a **Check for updates** button, which also works with automatic updates off
+
 ### Fixed
 - PC Link sends Teams calls with **All audio**. Windows leaves call audio out of app capture, so AudioLink now notices a call and records the speakers while it runs
 - PC Link says why when a call cannot be sent: muted speakers, a microphone that plays on the same device, or a single app chosen instead of All audio

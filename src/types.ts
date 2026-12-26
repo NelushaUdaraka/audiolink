@@ -75,6 +75,11 @@ export interface DiscoveredServer {
   name: string;
 }
 
+/** What a check for updates from Settings found. */
+export type UpdateCheck =
+  | { status: 'current' | 'updating' | 'failed' | 'unsupported' }
+  | { status: 'available'; version: string };
+
 export interface AppSettings {
   pcLink?: PcLinkSettings;
   lastIp: string;
@@ -159,6 +164,8 @@ export interface ElectronAPI {
   onUpdateProgress: (callback: (percent: number) => void) => void;
   onUpdateDownloaded: (callback: (version: string) => void) => void;
   onUpdateError: (callback: (message: string) => void) => void;
+  getVersion: () => Promise<string>;
+  checkForUpdates: () => Promise<UpdateCheck>;
   installUpdate: () => Promise<void>;
   setAutoUpdate: (enabled: boolean) => Promise<void>;
 }
