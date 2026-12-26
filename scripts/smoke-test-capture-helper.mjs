@@ -77,6 +77,17 @@ async function testSound() {
     return (2 * Math.hypot(re, im)) / Math.max(frames, 1);
   };
 
+  /** Gaps in a tone: the 10 ms parts, after its first two seconds, that are far too quiet. */
+  const gaps = (data) => {
+    const found = [];
+    for (let start = 96000 * 4; start + 1920 <= data.length; start += 1920) {
+      let highest = 0;
+      for (let i = start; i < start + 1920; i += 4) highest = Math.max(highest, Math.abs(data.readInt16LE(i)));
+      if (highest < PLAYED * 32768 * 0.5) found.push(start / 192);
+    }
+    return found;
+  };
+
   const failures = [];
   const scenario = async (name, expected, { players: start, target, mode = 'exclude', volume = '0', milliseconds = 4000, meanwhile }) => {
     setVolume('unmute');
@@ -94,11 +105,16 @@ async function testSound() {
     const near = (value, wanted) => (wanted ? Math.abs(value / PLAYED - 1) < 0.15 : value < 0.002);
     const ok = code === 0 && near(result.call, expected.call) && near(result.media, expected.media) && result.states === expected.states;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: call ${result.call.toFixed(4)}, media ${result.media.toFixed(4)}, states "${result.states}", ${data.length} bytes`);
+    console.log(`DBG gaps at ms ${gaps(data).join(' ')}\n${events}`);
     if (!ok) failures.push(`${name}, expected ${JSON.stringify(expected)}, events ${events}`);
   };
 
   try {
     const both = [['call', CALL], ['media', MEDIA]];
+    for (let i = 0; i < 2; i++) {
+      await scenario('long media', { call: false, media: true, states: '' }, { players: [['media', MEDIA]], milliseconds: 15000 });
+      await scenario('long call', { call: true, media: false, states: 'sent' }, { players: [['call', CALL]], milliseconds: 15000 });
+    }
     if (process.argv.includes('--silent')) {
       // The other sound must keep coming, and the user must get to know why the call does not.
       await scenario('call on a silent device', { call: false, media: true, states: 'muted' }, { players: both });
