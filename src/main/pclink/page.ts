@@ -50,6 +50,8 @@ function createPage(): void {
       nodeIntegration: false,
       // Audio must keep running while the page is hidden.
       backgroundThrottling: false,
+      // Lets mediaSession.ts limit the delay after a stall.
+      enableBlinkFeatures: 'RtcAudioJitterBufferMaxPackets',
     },
   });
   page = created;
