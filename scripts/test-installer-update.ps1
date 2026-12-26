@@ -14,6 +14,12 @@ $hash = 'sha256:' + (Get-FileHash $old -Algorithm SHA256).Hash.ToLower()
 if ($published.digest -and $published.digest -ne $hash) { throw "The download is broken, expected $($published.digest)" }
 $first = Start-Process $old -ArgumentList '/S', '/currentuser' -Wait -PassThru
 "Setup of 0.13.0 ended with code $($first.ExitCode)"
+# The published 0.13.0 setup now and then crashes here with an access violation.
+# It only prepares this test, so it gets one more try. The new setup never does.
+if ($first.ExitCode -eq -1073741819) {
+  $first = Start-Process $old -ArgumentList '/S', '/currentuser' -Wait -PassThru
+  "It crashed. The second try ended with code $($first.ExitCode)"
+}
 
 function Get-Installed {
   Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
