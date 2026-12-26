@@ -1,4 +1,4 @@
-// Opens WASAPI loopback streams: 48 kHz stereo, whatever the device uses.
+// Opens WASAPI recording streams: 48 kHz stereo, whatever the device uses.
 #pragma once
 
 #include <windows.h>
@@ -106,7 +106,8 @@ inline HRESULT activateProcessLoopback(DWORD pid, bool include, IAudioClient** c
 }
 
 // `step` names the call that failed.
-inline HRESULT startLoopback(LoopbackStream& stream, WORD formatTag, const char*& step) {
+inline HRESULT startLoopback(LoopbackStream& stream, WORD formatTag, const char*& step,
+                             DWORD kind = AUDCLNT_STREAMFLAGS_LOOPBACK) {
   WAVEFORMATEX format{};
   format.wFormatTag = formatTag;
   format.nChannels = kChannels;
@@ -119,7 +120,7 @@ inline HRESULT startLoopback(LoopbackStream& stream, WORD formatTag, const char*
   step = "initialize";
   HRESULT hr = stream.client->Initialize(
       AUDCLNT_SHAREMODE_SHARED,
-      AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
+      kind | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM |
           AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
       kBuffer, 0, &format, nullptr);
   if (FAILED(hr)) return hr;
@@ -149,4 +150,12 @@ inline HRESULT openDeviceLoopback(IMMDevice* device, LoopbackStream& stream) {
   const HRESULT hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
                                       reinterpret_cast<void**>(stream.client.GetAddressOf()));
   return FAILED(hr) ? hr : startLoopback(stream, WAVE_FORMAT_IEEE_FLOAT, step);
+}
+
+// 32-bit float audio of a microphone or other recording device.
+inline HRESULT openMicrophone(IMMDevice* device, LoopbackStream& stream) {
+  const char* step = "";
+  const HRESULT hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                                      reinterpret_cast<void**>(stream.client.GetAddressOf()));
+  return FAILED(hr) ? hr : startLoopback(stream, WAVE_FORMAT_IEEE_FLOAT, step, 0);
 }

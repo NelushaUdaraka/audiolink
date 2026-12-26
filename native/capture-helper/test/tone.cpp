@@ -1,6 +1,7 @@
 // Test aid, not part of the app: plays a tone the way a given kind of app does.
 //   tone call|media FREQUENCY          plays on the default output device
 //   tone follow FREQUENCY              also moves when Windows changes the app's output
+//                                      A third part sets the app's own volume, from 0 to 1
 //   tone volume LEVEL_DB|mute|unmute   sets that device's volume
 
 #include "../loopback.h"
@@ -86,6 +87,11 @@ int wmain(int argc, wchar_t** argv) {
   UINT32 size = 0;
   check(client->GetBufferSize(&size), "size");
   check(client->GetService(IID_PPV_ARGS(&writer)), "service");
+  if (argc > 3) {
+    ComPtr<ISimpleAudioVolume> own;
+    check(client->GetService(IID_PPV_ARGS(&own)), "own volume");
+    check(own->SetMasterVolume(static_cast<float>(_wtof(argv[3])), nullptr), "own level");
+  }
   check(client->Start(), "start");
 
   const double step = 2 * 3.14159265358979 * _wtof(value.c_str()) / 48000;

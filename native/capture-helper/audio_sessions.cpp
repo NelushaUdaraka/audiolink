@@ -11,16 +11,21 @@ constexpr PROPERTYKEY kFriendlyName = {
 
 }  // namespace
 
+std::map<DWORD, DWORD> processParents() {
+  std::map<DWORD, DWORD> parents;
+  const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) return parents;
+  PROCESSENTRY32W entry{};
+  entry.dwSize = sizeof(entry);
+  for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+    parents.emplace(entry.th32ProcessID, entry.th32ParentProcessID);
+  CloseHandle(snapshot);
+  return parents;
+}
+
 std::set<DWORD> processTree(DWORD root) {
   std::multimap<DWORD, DWORD> children;
-  const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (snapshot != INVALID_HANDLE_VALUE) {
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof(entry);
-    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
-      children.emplace(entry.th32ParentProcessID, entry.th32ProcessID);
-    CloseHandle(snapshot);
-  }
+  for (const auto& [pid, parent] : processParents()) children.emplace(parent, pid);
   std::set<DWORD> tree{root};
   std::vector<DWORD> open{root};
   while (!open.empty()) {
@@ -51,11 +56,11 @@ std::wstring deviceName(IMMDevice* device) {
   return name;
 }
 
-std::map<std::wstring, ComPtr<IMMDevice>> activeOutputs(IMMDeviceEnumerator* enumerator) {
-  std::map<std::wstring, ComPtr<IMMDevice>> devices;
+Devices activeDevices(IMMDeviceEnumerator* enumerator, EDataFlow flow) {
+  Devices devices;
   ComPtr<IMMDeviceCollection> collection;
   UINT count = 0;
-  if (SUCCEEDED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &collection)))
+  if (SUCCEEDED(enumerator->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, &collection)))
     collection->GetCount(&count);
   for (UINT i = 0; i < count; i++) {
     ComPtr<IMMDevice> device;
@@ -66,7 +71,7 @@ std::map<std::wstring, ComPtr<IMMDevice>> activeOutputs(IMMDeviceEnumerator* enu
   return devices;
 }
 
-std::vector<AppSession> appSessions(const std::map<std::wstring, ComPtr<IMMDevice>>& devices) {
+std::vector<AppSession> appSessions(const Devices& devices) {
   std::vector<AppSession> found;
   for (const auto& [id, device] : devices) {
     ComPtr<IAudioSessionManager2> manager;
@@ -86,6 +91,9 @@ std::vector<AppSession> appSessions(const std::map<std::wstring, ComPtr<IMMDevic
           FAILED(control.As(&session.meter)) || FAILED(control->GetState(&state)) ||
           state == AudioSessionStateExpired)
         continue;
+      LPWSTR name = nullptr;
+      if (SUCCEEDED(session.control->GetSessionInstanceIdentifier(&name))) session.id = name;
+      CoTaskMemFree(name);
       session.device = id;
       session.playing = state == AudioSessionStateActive;
       found.push_back(std::move(session));

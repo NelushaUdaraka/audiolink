@@ -1,8 +1,8 @@
-// Plays a copy of an app on other output devices.
+// Plays apps and microphones on output devices.
 //
-// An AppRecorder hears one app and hands its sound to cables. An OutputPlayer
-// plays every cable of one output device. A cable holds a short queue, because
-// the two sides run on clocks of their own.
+// A Recorder hears one app or microphone and hands its sound to cables. An
+// OutputPlayer plays every cable of one output device. A cable holds a short
+// queue, because the two sides run on clocks of their own.
 #pragma once
 
 #include "loopback.h"
@@ -21,9 +21,8 @@ class Cable {
   void write(const float* samples, size_t frames);
   void addTo(float* mix, UINT32 frames);
 
-  // Frames that wait in the queue, and how often the queue ran dry.
-  size_t queued();
-  int gaps() const { return gaps_; }
+  // The loudest sample since the last look, from 0 to 1.
+  float peak() { return peak_.exchange(0); }
 
  private:
   std::mutex mutex_;
@@ -31,32 +30,40 @@ class Cable {
   size_t target_ = kSampleRate / 50;  // 20 ms. Grows when the sound arrives unevenly.
   bool playing_ = false;
   float level_ = 0;  // The volume that was last played, so changes are smooth.
-  std::atomic<int> gaps_{0};
+  std::atomic<float> peak_{0};
 };
 
 using Cables = std::vector<std::shared_ptr<Cable>>;
 
-class AppRecorder {
+class Recorder {
  public:
-  AppRecorder() = default;
-  ~AppRecorder() { stop(); }
+  Recorder() = default;
+  ~Recorder();
 
-  HRESULT start(DWORD pid, Cables cables);
-  void stop();
+  HRESULT startApp(DWORD pid);
+  HRESULT startMicrophone(IMMDevice* device);
+  void setCables(Cables cables);
   // Windows records an app after its own volume. Cables get the sound without it.
   void setAppVolume(float volume) { appVolume_ = volume; }
+  float peak() { return peak_.exchange(0); }
+  // Tick count of the last sound, or of the start.
+  ULONGLONG lastSound() const { return lastSound_; }
   bool failed() const { return failed_; }
 
  private:
+  void start();
   void run();
   float gain();
 
   LoopbackStream stream_;
+  std::mutex mutex_;
   Cables cables_;
   std::atomic<float> appVolume_{1};
   std::array<float, 15> recentGains_{};
   size_t packets_ = 0;
   float lastGain_ = 1;
+  std::atomic<float> peak_{0};
+  std::atomic<ULONGLONG> lastSound_{0};
   std::atomic<bool> failed_{false};
   HANDLE stop_ = nullptr;
   std::thread thread_;
@@ -65,12 +72,10 @@ class AppRecorder {
 class OutputPlayer {
  public:
   OutputPlayer() = default;
-  ~OutputPlayer() { stop(); }
+  ~OutputPlayer();
 
-  HRESULT start(IMMDevice* device, Cables cables);
-  void stop();
-  // The loudest sample that Windows received since the last look, from 0 to 1.
-  float peak() { return peak_.exchange(0); }
+  HRESULT start(IMMDevice* device);
+  void setCables(Cables cables);
   bool failed() const { return failed_; }
 
  private:
@@ -80,8 +85,8 @@ class OutputPlayer {
   ComPtr<IAudioClient> client_;
   ComPtr<IAudioRenderClient> writer_;
   UINT32 size_ = 0;
+  std::mutex mutex_;
   Cables cables_;
-  std::atomic<float> peak_{0};
   std::atomic<bool> failed_{false};
   HANDLE ready_ = nullptr;
   HANDLE stop_ = nullptr;

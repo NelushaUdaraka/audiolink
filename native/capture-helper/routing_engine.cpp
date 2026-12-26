@@ -13,6 +13,8 @@ constexpr size_t kQueueLimit = kSampleRate * 12 / 100;  // 120 ms
 constexpr size_t kSlack = kSampleRate / 100;            // 10 ms
 // Below this the app counts as muted, and nothing is left to make louder.
 constexpr float kLowestAppVolume = 0.01f;
+// Windows gives faint noise, not zeros, in place of an app that it hides.
+constexpr float kNoise = 0.0003f;
 
 // Windows gives audio threads time before everything else.
 class AudioThread {
@@ -51,11 +53,6 @@ void Cable::write(const float* samples, size_t frames) {
     queue_.erase(queue_.begin(), queue_.end() - static_cast<std::ptrdiff_t>(target_ * kChannels));
 }
 
-size_t Cable::queued() {
-  const std::lock_guard<std::mutex> lock(mutex_);
-  return queue_.size() / kChannels;
-}
-
 void Cable::addTo(float* mix, UINT32 frames) {
   if (frames == 0) return;
   const std::lock_guard<std::mutex> lock(mutex_);
@@ -74,13 +71,13 @@ void Cable::addTo(float* mix, UINT32 frames) {
   if (queued <= take) {
     playing_ = false;
     target_ = std::min(target_ + kTargetStep, kTargetMost);
-    gaps_++;
     return;
   }
 
   const float wanted = volume;
   const float change = (wanted - level_) / static_cast<float>(frames);
   const double stride = static_cast<double>(take) / frames;
+  float loudest = 0;
   for (UINT32 i = 0; i < frames; i++) {
     const double position = i * stride;
     const size_t index = static_cast<size_t>(position);
@@ -89,43 +86,56 @@ void Cable::addTo(float* mix, UINT32 frames) {
     for (size_t c = 0; c < kChannels; c++) {
       const float a = queue_[index * kChannels + c];
       const float b = queue_[(index + 1) * kChannels + c];
-      mix[i * kChannels + c] += level_ * (a + (b - a) * part);
+      const float sample = level_ * (a + (b - a) * part);
+      mix[i * kChannels + c] += sample;
+      loudest = std::max(loudest, std::fabs(sample));
     }
   }
+  if (loudest > peak_) peak_ = loudest;
   level_ = wanted;
   queue_.erase(queue_.begin(), queue_.begin() + static_cast<std::ptrdiff_t>(take * kChannels));
 }
 
-// ─── Recording an app ───────────────────────────────────────────────────────
+// ─── Recording ──────────────────────────────────────────────────────────────
 
-HRESULT AppRecorder::start(DWORD pid, Cables cables) {
-  stop();
-  cables_ = std::move(cables);
-  failed_ = false;
-  const float now = 1 / std::max(appVolume_.load(), kLowestAppVolume);
-  recentGains_.fill(now);
-  lastGain_ = now;
-  const char* step = "";
-  const HRESULT hr = openProcessLoopback(pid, true, stream_, step, WAVE_FORMAT_IEEE_FLOAT);
-  if (FAILED(hr)) return hr;
-  stop_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-  thread_ = std::thread([this] { run(); });
-  return S_OK;
+Recorder::~Recorder() {
+  stopThread(stop_, thread_);
 }
 
-void AppRecorder::stop() {
-  stopThread(stop_, thread_);
-  stream_.close();
+HRESULT Recorder::startApp(DWORD pid) {
+  const char* step = "";
+  const HRESULT hr = openProcessLoopback(pid, true, stream_, step, WAVE_FORMAT_IEEE_FLOAT);
+  if (SUCCEEDED(hr)) start();
+  return hr;
+}
+
+HRESULT Recorder::startMicrophone(IMMDevice* device) {
+  const HRESULT hr = openMicrophone(device, stream_);
+  if (SUCCEEDED(hr)) start();
+  return hr;
+}
+
+void Recorder::start() {
+  lastGain_ = 1 / std::max(appVolume_.load(), kLowestAppVolume);
+  recentGains_.fill(lastGain_);
+  lastSound_ = GetTickCount64();
+  stop_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  thread_ = std::thread([this] { run(); });
+}
+
+void Recorder::setCables(Cables cables) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  cables_ = std::move(cables);
 }
 
 // A new volume reaches the recording a little later than this program. The
 // lowest recent gain is the one that can never be too loud.
-float AppRecorder::gain() {
+float Recorder::gain() {
   recentGains_[packets_++ % recentGains_.size()] = 1 / std::max(appVolume_.load(), kLowestAppVolume);
   return *std::min_element(recentGains_.begin(), recentGains_.end());
 }
 
-void AppRecorder::run() {
+void Recorder::run() {
   const AudioThread thread;
   const HANDLE events[] = {stop_, stream_.ready};
   std::vector<float> packet;
@@ -141,7 +151,9 @@ void AppRecorder::run() {
       packet.assign(static_cast<size_t>(frames) * kChannels, 0.0f);
       const float wanted = gain();
       const float change = (wanted - lastGain_) / static_cast<float>(frames);
+      float loudest = 0;
       if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
+        for (UINT32 i = 0; i < frames * kChannels; i++) loudest = std::max(loudest, std::fabs(source[i]));
         for (UINT32 i = 0; i < frames; i++) {
           const float level = lastGain_ + change * static_cast<float>(i + 1);
           for (size_t c = 0; c < kChannels; c++) packet[i * kChannels + c] = level * source[i * kChannels + c];
@@ -149,6 +161,9 @@ void AppRecorder::run() {
       }
       lastGain_ = wanted;
       stream_.reader->ReleaseBuffer(frames);
+      if (loudest > kNoise) lastSound_ = GetTickCount64();
+      if (loudest > peak_) peak_ = loudest;
+      const std::lock_guard<std::mutex> lock(mutex_);
       for (const auto& cable : cables_) cable->write(packet.data(), frames);
     }
     if (FAILED(hr)) {
@@ -160,12 +175,22 @@ void AppRecorder::run() {
 
 // ─── Playing on a device ────────────────────────────────────────────────────
 
-HRESULT OutputPlayer::start(IMMDevice* device, Cables cables) {
-  stop();
+OutputPlayer::~OutputPlayer() {
+  stopThread(stop_, thread_);
+  if (client_) client_->Stop();
+  writer_.Reset();
+  client_.Reset();
+  if (ready_) CloseHandle(ready_);
+}
+
+void OutputPlayer::setCables(Cables cables) {
+  const std::lock_guard<std::mutex> lock(mutex_);
   cables_ = std::move(cables);
-  failed_ = false;
+}
+
+HRESULT OutputPlayer::start(IMMDevice* device) {
   HRESULT hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
-                                reinterpret_cast<void**>(client_.ReleaseAndGetAddressOf()));
+                                reinterpret_cast<void**>(client_.GetAddressOf()));
   if (FAILED(hr)) return hr;
   WAVEFORMATEX format{WAVE_FORMAT_IEEE_FLOAT, kChannels, kSampleRate, kSampleRate * 8, 8, 32, 0};
   hr = client_->Initialize(AUDCLNT_SHAREMODE_SHARED,
@@ -175,21 +200,12 @@ HRESULT OutputPlayer::start(IMMDevice* device, Cables cables) {
   if (FAILED(hr)) return hr;
   ready_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
   if (FAILED(hr = client_->SetEventHandle(ready_)) || FAILED(hr = client_->GetBufferSize(&size_)) ||
-      FAILED(hr = client_->GetService(IID_PPV_ARGS(writer_.ReleaseAndGetAddressOf()))))
+      FAILED(hr = client_->GetService(IID_PPV_ARGS(&writer_))))
     return hr;
   if (!fill() || FAILED(hr = client_->Start())) return FAILED(hr) ? hr : E_FAIL;
   stop_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   thread_ = std::thread([this] { run(); });
   return S_OK;
-}
-
-void OutputPlayer::stop() {
-  stopThread(stop_, thread_);
-  if (client_) client_->Stop();
-  writer_.Reset();
-  client_.Reset();
-  if (ready_) CloseHandle(ready_);
-  ready_ = nullptr;
 }
 
 void OutputPlayer::run() {
@@ -213,12 +229,10 @@ bool OutputPlayer::fill() {
   auto* mix = reinterpret_cast<float*>(data);
   const size_t samples = static_cast<size_t>(frames) * kChannels;
   std::fill(mix, mix + samples, 0.0f);
-  for (const auto& cable : cables_) cable->addTo(mix, frames);
-  float loudest = 0;
-  for (size_t i = 0; i < samples; i++) {
-    mix[i] = std::clamp(mix[i], -1.0f, 1.0f);
-    loudest = std::max(loudest, std::fabs(mix[i]));
+  {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& cable : cables_) cable->addTo(mix, frames);
   }
-  if (loudest > peak_) peak_ = loudest;
+  for (size_t i = 0; i < samples; i++) mix[i] = std::clamp(mix[i], -1.0f, 1.0f);
   return SUCCEEDED(writer_->ReleaseBuffer(frames, 0));
 }

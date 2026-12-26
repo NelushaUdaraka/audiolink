@@ -93,14 +93,6 @@ jobs:
       - name: Test audio routing
         run: node scripts/test-routing.mjs
 
-      - name: Upload the routing test program
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: routing-test
-          path: native/capture-helper/build/test/routing-test.exe
-          retention-days: 30
-
       - name: Make recordings of the sound card silent
         shell: pwsh
         run: |
