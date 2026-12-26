@@ -24,7 +24,7 @@ constexpr ULONGLONG kMutedMs = 1500;
 
 constexpr size_t kQueueTarget = kSampleRate / 50;  // 20 ms
 constexpr size_t kQueueLimit = kSampleRate / 10;   // 100 ms
-constexpr size_t kQueueSlack = kSampleRate / 200;  // 5 ms
+constexpr size_t kQueueSlack = kSampleRate / 100;  // 10 ms
 constexpr float kMaxGainDb = 70;
 
 bool active(IAudioSessionControl* control) {
@@ -75,6 +75,8 @@ std::shared_ptr<DeviceRecorder> DeviceRecorder::open(IMMDevice* device) {
                                  reinterpret_cast<void**>(volume.GetAddressOf()))) &&
       SUCCEEDED(volume->QueryHardwareSupport(&hardware)) && !(hardware & ENDPOINT_HARDWARE_SUPPORT_VOLUME))
     recorder->volume_ = volume;
+  if (recorder->volume_) device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr,
+                                          reinterpret_cast<void**>(recorder->meter_.GetAddressOf()));
   recorder->recentGains_.fill(recorder->volumeGain());
   return recorder;
 }
@@ -82,7 +84,7 @@ std::shared_ptr<DeviceRecorder> DeviceRecorder::open(IMMDevice* device) {
 // Windows applies the volume before loopback unless the hardware does it.
 float DeviceRecorder::volumeGain() {
   float level = 0;
-  if (!volume_ || FAILED(volume_->GetMasterVolumeLevel(&level))) return 1;
+  if (!meter_ || FAILED(volume_->GetMasterVolumeLevel(&level))) return 1;
   return std::pow(10.0f, std::clamp(-level, 0.0f, kMaxGainDb) / 20);
 }
 
@@ -113,15 +115,22 @@ bool DeviceRecorder::addTo(float* mix, UINT32 frames) {
 
   // The volume can change before or after the samples it applies to, so the
   // lowest recent gain is the one that can never be too loud.
-  recentGains_[gainIndex_++ % recentGains_.size()] = volumeGain();
-  const float gain = *std::min_element(recentGains_.begin(), recentGains_.end());
+  recentGains_[packets_ % recentGains_.size()] = volumeGain();
+  float peak = 0;
+  if (meter_) meter_->GetPeakValue(&peak);
+  recentPeaks_[packets_ % recentPeaks_.size()] = peak;
+  packets_++;
 
   size_t queued = queue_.size() / kChannels;
   if (queued > kQueueLimit) {
     queue_.erase(queue_.begin(), queue_.end() - static_cast<std::ptrdiff_t>(kQueueTarget * kChannels));
     queued = kQueueTarget;
   }
-  if (!playing_ && queued < kQueueTarget + frames) return true;
+  if (!playing_) {
+    if (queued < kQueueTarget + frames) return true;
+    queue_.erase(queue_.begin(), queue_.end() - static_cast<std::ptrdiff_t>((kQueueTarget + frames) * kChannels));
+    queued = kQueueTarget + frames;
+  }
 
   // The device has its own clock. Taking one frame more or less now and then
   // keeps the queue level, and stretching the rest over it is not audible.
@@ -133,6 +142,17 @@ bool DeviceRecorder::addTo(float* mix, UINT32 frames) {
     queue_.clear();
     return true;
   }
+
+  // The meter reads the level before the volume control. Staying near it keeps
+  // the sound safe on a device that does not apply its volume before loopback.
+  float gain = *std::min_element(recentGains_.begin(), recentGains_.end());
+  if (gain > 1) {
+    float loudest = 0;
+    for (size_t i = 0; i < take * kChannels; i++) loudest = std::max(loudest, std::fabs(queue_[i]));
+    const float limit = 1.25f * *std::max_element(recentPeaks_.begin(), recentPeaks_.end());
+    if (gain * loudest > limit) gain = std::max(1.0f, limit / loudest);
+  }
+
   const double stride = static_cast<double>(take) / frames;
   for (UINT32 i = 0; i < frames; i++) {
     const double position = i * stride;
@@ -256,25 +276,6 @@ bool CallAudio::isHidden(const Session& session, float peak) {
 }
 
 void CallAudio::check() {
-  static int debugTick = 0;  // DEBUG
-  if (debugTick++ % 20 == 0) {
-    for (const auto& [id, device] : devices_) {
-      static std::map<std::wstring, std::shared_ptr<DeviceRecorder>> recs;
-      if (!recs.count(id)) recs[id] = DeviceRecorder::open(device.Get());
-      float mix[9600 * 2] = {};
-      if (recs[id]) recs[id]->addTo(mix, 480);
-      float dp = -1;
-      ComPtr<IAudioMeterInformation> dm;
-      if (SUCCEEDED(device->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, (void**)dm.GetAddressOf()))) dm->GetPeakValue(&dp);
-      fprintf(stderr, "DBG device %ls rec %d sound %llu now %llu meter %f\n", id.c_str(), !!recs[id], recs[id] ? recs[id]->lastSound() : 0, GetTickCount64(), dp);
-    }
-    for (const Session& x : sessions_) {
-      float peak = -1;
-      HRESULT hr = x.meter->GetPeakValue(&peak);
-      auto pr = probes_.find(x.pid);
-      fprintf(stderr, "DBG session pid %lu tree %d active %d peak %f hr %lx probe %d reader %d last %llu ticks %d\n", x.pid, x.inTree, active(x.control.Get()), peak, hr, pr != probes_.end(), pr != probes_.end() && !!pr->second->stream.reader, pr != probes_.end() ? pr->second->lastSound : 0, pr != probes_.end() ? pr->second->silentTicks : 0);
-    }
-  }
   const ULONGLONG now = GetTickCount64();
   std::set<DWORD> pids;
   std::set<std::wstring> hidden, inUse, own;

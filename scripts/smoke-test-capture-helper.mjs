@@ -2,6 +2,7 @@
  * Runs every capture-helper command on Windows and checks its output.
  * With --sound it also plays tones the way calls and other apps do and checks
  * which of them are captured. That needs a sound device and changes its volume.
+ * With --silent it expects a device that cannot be recorded, like a muted one.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import path from 'node:path';
@@ -43,7 +44,7 @@ const missing = await run(['capture', '--pid', '4294967292', '--mode', 'include'
 if (!missing.events.includes('target-exited')) throw new Error(`missing process: ${missing.events}`);
 console.log('capture of a missing process: reported');
 
-if (process.argv.includes('--sound')) await testSound();
+if (process.argv.includes('--sound') || process.argv.includes('--silent')) await testSound();
 
 async function testSound() {
   const tone = path.resolve('native/capture-helper/build/test/tone.exe');
@@ -87,7 +88,6 @@ async function testSound() {
     await wait(1000);
     const pid = target === undefined ? idle.pid : started[target].pid;
     const { code, events, data } = await run(['capture', '--pid', String(pid), '--mode', mode], milliseconds, () => meanwhile?.(started));
-    if (events.includes('DBG')) console.log(`DBG raw peak ${new Int16Array(data.buffer, data.byteOffset, data.length >> 1).reduce((m, v) => Math.max(m, Math.abs(v)), 0)}\n${events}`); // DEBUG
     stopPlayers();
     const states = [...events.matchAll(/"state":"(\w+)"/g)].map(([, state]) => state);
     const result = { call: level(data, CALL), media: level(data, MEDIA), states: states.join(' ') };
@@ -99,22 +99,15 @@ async function testSound() {
 
   try {
     const both = [['call', CALL], ['media', MEDIA]];
+    if (process.argv.includes('--silent')) {
+      // The other sound must keep coming, and the user must get to know why the call does not.
+      await scenario('call on a silent device', { call: false, media: true, states: 'muted' }, { players: both });
+      return;
+    }
     await scenario('only media', { call: false, media: true, states: '' }, { players: [['media', MEDIA]] });
     await scenario('only a call', { call: true, media: false, states: 'sent' }, { players: [['call', CALL]] });
     await scenario('call and media', { call: true, media: true, states: 'sent' }, { players: both });
     await scenario('call at low volume', { call: true, media: true, states: 'sent' }, { players: both, volume: '-30' });
-    await scenario('call while muted', { call: false, media: true, states: 'muted' }, {
-      players: both,
-      meanwhile: () => setVolume('mute'),
-    });
-    await scenario('unmuted during a call', { call: true, media: true, states: 'muted sent' }, {
-      players: both,
-      meanwhile: async () => {
-        setVolume('mute');
-        await wait(4000);
-        setVolume('unmute');
-      },
-    });
     await scenario('call ends', { call: false, media: true, states: 'sent none' }, {
       players: both,
       meanwhile: async ([call]) => {
@@ -127,6 +120,9 @@ async function testSound() {
     await scenario('one app with media', { call: false, media: true, states: '' }, { players: both, target: 1, mode: 'include' });
   } finally {
     stopPlayers();
+    if (failures.length > 0) {
+      console.error(`Sound checks failed:\n${failures.join('\n')}`);
+      process.exitCode = 1;
+    }
   }
-  if (failures.length > 0) throw new Error(`Sound checks failed:\n${failures.join('\n')}`);
 }

@@ -84,5 +84,19 @@ jobs:
       - name: Install a virtual sound card
         uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
 
+      - name: Keep Windows from turning other sound down during calls
+        run: reg add HKCU\Software\Microsoft\Multimedia\Audio /v UserDuckingPreference /t REG_DWORD /d 3 /f
+
       - name: Test what is captured
         run: node scripts/smoke-test-capture-helper.mjs --sound
+
+      - name: Make recordings of the sound card silent
+        shell: pwsh
+        run: |
+          reg add HKLM\SOFTWARE\VB-Audio\Cable /v VBAudioCableWDM_LoopBack /t REG_DWORD /d 0 /f
+          Get-PnpDevice -Class MEDIA -FriendlyName 'VB-Audio*' | ForEach-Object { pnputil /restart-device $_.InstanceId }
+          Restart-Service AudioEndpointBuilder -Force
+          Start-Service AudioSrv
+
+      - name: Test a call that cannot be recorded
+        run: node scripts/smoke-test-capture-helper.mjs --silent

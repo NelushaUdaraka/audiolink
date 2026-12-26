@@ -44,8 +44,10 @@ class DeviceRecorder {
 
   LoopbackStream stream_;
   ComPtr<IAudioEndpointVolume> volume_;  // Empty when the device has its own volume control.
+  ComPtr<IAudioMeterInformation> meter_;
   std::array<float, 10> recentGains_{};
-  size_t gainIndex_ = 0;
+  std::array<float, 20> recentPeaks_{};
+  size_t packets_ = 0;
   std::vector<float> queue_;
   bool playing_ = false;
   std::atomic<ULONGLONG> lastSound_{0};
