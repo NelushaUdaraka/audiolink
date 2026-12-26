@@ -59,6 +59,10 @@ const electronAPI: ElectronAPI = {
     ipcRenderer.removeAllListeners(channel);
   },
 
+  // Startup
+  getStartWithWindows: () => ipcRenderer.invoke('get-start-with-windows'),
+  setStartWithWindows: (enabled: boolean) => ipcRenderer.invoke('set-start-with-windows', enabled),
+
   // Tray
   setMinimizeToTray: (enabled: boolean): Promise<void> => ipcRenderer.invoke('set-minimize-to-tray', enabled),
   setWindowOpacity: (opacity: number): Promise<void> => ipcRenderer.invoke('set-window-opacity', opacity),

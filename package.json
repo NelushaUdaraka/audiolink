@@ -37,7 +37,9 @@
       {
         "from": "native/capture-helper/bin",
         "to": "capture-helper",
-        "filter": ["capture-helper.exe"]
+        "filter": [
+          "capture-helper.exe"
+        ]
       }
     ],
     "win": {

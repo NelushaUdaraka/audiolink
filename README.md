@@ -81,6 +81,8 @@ Routing keeps running when you leave the screen or close AudioLink to the tray, 
 ### Settings
 - **Theme**: Switch between dark and light mode.
 - **Opacity**: Adjust window transparency (20%–100%).
+- **Start with Windows**: Open AudioLink when you sign in to Windows.
+- **Start minimized**: When Windows starts AudioLink, keep it in the tray, or in the taskbar if Close to tray is off.
 - **Close to tray**: Keep AudioLink running in the system tray when the window is closed.
 - **Global Hotkeys**: Bind system-wide shortcuts for mute, volume up/down, and disconnect.
 - **Auto-Update**: Toggle automatic update checks (enabled by default), or click **Check for updates** to look for a new release now.

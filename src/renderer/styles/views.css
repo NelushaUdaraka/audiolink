@@ -216,6 +216,8 @@ body.is-live .eq-bar {
 }
 
 label.setting-row { cursor: pointer; }
+label.setting-row:has(input:disabled) { cursor: default; pointer-events: none; }
+label.setting-row:has(input:disabled) > * { opacity: 0.45; }
 .setting-row + .setting-row { min-height: 49px; border-top: 1px solid var(--divider); }
 
 .setting-text { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 500; line-height: 18px; }
