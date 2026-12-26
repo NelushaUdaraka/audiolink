@@ -110,6 +110,7 @@ class CallAudio {
 
   float level_ = 0;  // 0 plays process loopback, 1 the recorded devices.
   std::vector<float> mix_;
+  std::vector<std::shared_ptr<DeviceRecorder>> lastRecorders_;
   HANDLE stop_;
   std::thread thread_;
 };

@@ -367,6 +367,9 @@ void CallAudio::mixInto(int16_t* packet, UINT32 frames) {
   }
   const float from = level_;
   level_ = useDevices_ && !recorders.empty() ? 1.0f : 0.0f;
+  // The devices are let go when the call ends, but still have to fade out.
+  if (recorders.empty() && from > 0) recorders = lastRecorders_;
+  lastRecorders_ = recorders;
   if (recorders.empty() && from == 0) return;
 
   mix_.assign(static_cast<size_t>(frames) * kChannels, 0.0f);
@@ -376,6 +379,7 @@ void CallAudio::mixInto(int16_t* packet, UINT32 frames) {
     for (auto entry = recorders_.begin(); entry != recorders_.end();)
       entry = entry->second == recorder ? recorders_.erase(entry) : std::next(entry);
   }
+  if (level_ == 0) lastRecorders_.clear();
   if (from == 0 && level_ == 0) return;
   for (UINT32 i = 0; i < frames; i++) {
     const float level = from + (level_ - from) * static_cast<float>(i + 1) / static_cast<float>(frames);
