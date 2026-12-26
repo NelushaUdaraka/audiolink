@@ -70,7 +70,7 @@ function showMicOutput(gaming: PcInfo | null, disabled: boolean): void {
     disabled
   );
   const gameMic = gaming?.virtualMic ?? '';
-  text('game-mic', gameMic && `Mic in games and calls: ${gameMic.replace(/ \(.*/, '')}`);
+  text('game-mic', gameMic && `Mic in apps: ${gameMic.replace(/ \(.*/, '')}`);
   $('game-mic').title = gameMic;
   $('btn-virtual-mic').hidden =
     outputs.length === 0 || (device ? isVirtual(device.label) : outputs.some(({ label }) => isVirtual(label)));
